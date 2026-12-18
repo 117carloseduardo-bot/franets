@@ -215,7 +215,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     checkMeta();
   };
   const checkMeta = () => { const a = A(); if (a.status === 'live' && !Y().pos && a.bal - a.start >= a.meta) { a.status = 'pass'; S.stats.passes++; stop(); log('META ATINGIDA. Avaliação aprovada!'); TP.addXP(150); TP.toast('Avaliação aprovada! +150 XP', 4000); } };
-  const fail = (px, why) => { closePos(px, why); A().status = 'fail'; S.stats.fails++; stop(); log('CONTA REPROVADA: ' + why); TP.toast('Conta reprovada: ' + why, 4000); };
+  const fail = (px, why) => { closePos(px, why); A().hist = [...(A().hist || []), { b: A().bal, f: A().floor }].slice(-60); A().status = 'fail'; S.stats.fails++; stop(); log('CONTA REPROVADA: ' + why); TP.toast('Conta reprovada: ' + why, 4000); };
   // processa o candle idx (já revelado) ponto a ponto
   const processCandle = i => {
     const k = D.today[i], pts = [k.o, ...k.path], a = A(), y = Y();
@@ -246,6 +246,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       if (a.type === 'eod' && a.bal > a.peakClose) { a.peakClose = a.bal; a.floor = Math.max(a.floor, Math.min(a.peakClose - a.dd, a.start)); }
       if (a.type === 'intra') a.peakEq = Math.max(a.peakEq, a.bal);
     }
+    a.hist = [...(a.hist || []), { b: a.bal, f: a.floor }].slice(-60);
     a.days++; S.stats.days++; TP.bump('sim');
     const real = realizedType(D);
     if (y.guess) { S.stats.guesses++; if (y.guess === real) { S.stats.guessOk++; TP.addXP(15); } }
@@ -374,9 +375,10 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
           <p class="small" style="margin:0">${qty} contrato(s) · risco real ${TP.money(qty * S.set.stop * PV)} · ${a.dd ? TP.fmt((eq - a.floor) / Math.max(1, qty * S.set.stop * PV), 1) + ' vidas até o piso' : ''}</p>
           <div class="big2"><button class="btn buy" id="buy">Comprar (B)</button><button class="btn sell" id="sell">Vender (S)</button></div>`}
       <div class="row small mute" style="justify-content:space-between"><span>Tentativas ${S.stats.attempts} · aprovações ${S.stats.passes}</span><span>Dias ${S.stats.days} · leitura do dia ${S.stats.guesses ? Math.round(S.stats.guessOk / S.stats.guesses * 100) + '%' : '—'}</span></div>
+      ${(a.hist || []).length ? `<div><span class="small mute">Fechamentos da avaliação (linha) e piso (tracejado)</span><canvas id="evc" style="width:100%;height:90px;display:block" aria-label="Saldo de fechamento por dia e piso da avaliação"></canvas></div>` : ''}
       <div class="log" aria-live="polite">${(y.log || []).map(m => `<div>${esc(m)}</div>`).join('') || '<div class="mute">O registro das operações aparece aqui.</div>'}</div>
-      <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="coach" style="width:auto;min-height:0" ${S.set.coach ? 'checked' : ''}> Modo treinador: apontar setups do curso (só para aprender, não é sinal)</label>
-      <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="tojr" style="width:auto;min-height:0" ${S.set.toJournal ? 'checked' : ''}> Registrar trades no diário</label>
+      <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="coach" style="width:auto;min-height:0;flex:none" ${S.set.coach ? 'checked' : ''}> Modo treinador: apontar setups do curso (só para aprender, não é sinal)</label>
+      <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="tojr" style="width:auto;min-height:0;flex:none" ${S.set.toJournal ? 'checked' : ''}> Registrar trades no diário</label>
       <button class="btn ghost sm" id="reset">Reiniciar esta avaliação</button>`;
     const bind = (id, f) => { const b = $('#' + id, panel); if (b) b.onclick = f; };
     bind('cancel', cancelPend);
@@ -385,6 +387,16 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     bind('reset', e => { const b = e.target; if (b.dataset.c) newEval(); else { b.dataset.c = 1; b.textContent = 'Clique de novo para confirmar (conta volta ao início)'; } });
     $('#preset', panel).onchange = e => newEval(e.target.value);
     $('#tojr', panel).onchange = e => { S.set.toJournal = e.target.checked; save(); };
+    const ev = $('#evc', panel);
+    if (ev) {
+      const H = [{ b: a.start, f: a.start - a.dd }, ...a.hist], w = ev.clientWidth, h = ev.clientHeight, d = devicePixelRatio || 1; ev.width = w * d; ev.height = h * d;
+      const c = ev.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
+      const hi = Math.max(a.start + a.meta, ...H.map(x => x.b)), lo = Math.min(...H.map(x => x.f)) - a.dd * .1, X = i => 4 + (w - 8) * i / Math.max(1, H.length - 1), Yv = v => 4 + (h - 8) * (hi - v) / (hi - lo);
+      c.strokeStyle = TP.css('--line'); c.setLineDash([2, 3]); c.beginPath(); c.moveTo(0, Yv(a.start + a.meta)); c.lineTo(w, Yv(a.start + a.meta)); c.stroke();
+      c.strokeStyle = TP.css('--acc'); c.setLineDash([4, 3]); c.beginPath(); H.forEach((x, i) => i ? c.lineTo(X(i), Yv(x.f)) : c.moveTo(X(i), Yv(x.f))); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = TP.css('--ink'); c.lineWidth = 2; c.beginPath(); H.forEach((x, i) => i ? c.lineTo(X(i), Yv(x.b)) : c.moveTo(X(i), Yv(x.b))); c.stroke();
+      c.fillStyle = TP.css('--mute'); c.font = '11px ' + TP.css('--b'); c.fillText('meta', 4, Yv(a.start + a.meta) + 12);
+    }
     $('#coach', panel).onchange = e => { S.set.coach = e.target.checked; save(); render(); };
     [['t-risk', 'risk'], ['t-stop', 'stop'], ['t-rr', 'rr']].forEach(([id, k]) => { const i = $('#' + id, panel); if (i) i.onchange = () => { const v = TP.parseNum(i.value); if (v > 0) { S.set[k] = k === 'stop' ? snap(v) || TICK : v; save(); render(); } }; });
     $$('[data-g]', panel).forEach(b => b.onclick = () => { y.guess = b.dataset.g; log(`Sua leitura às 10:30: ${TYPES[y.guess]}`); save(); render(); });
