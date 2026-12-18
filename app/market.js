@@ -210,7 +210,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     Y().trades.push(t); Y().pos = null;
     S.stats.trades++; S.stats.rsum += r;
     log(`${timeOf(t.i1)} · ${why}: ${p.dir > 0 ? 'compra' : 'venda'} ${p.qty} MES ${TP.fmt(p.entry)} → ${TP.fmt(px)} = ${TP.money(pnl)} (${r >= 0 ? '+' : ''}${TP.fmt(r)}R)`);
-    if (S.set.toJournal && TP.journalAdd) TP.journalAdd({ d: TP.today(), hora: timeOf(t.i0), c: 'MES', dir: p.dir > 0 ? 'Compra' : 'Venda', setup: p.setup || 'Pregão simulado', q: p.qty, e: p.entry, s: p.stop0, x: px, fee, plan: p.plan ?? 'Sim', emo: '', note: 'Dia simulado ' + (S.stats.days + 1) + ' · ' + why, sim: 1 });
+    if (S.set.toJournal && TP.journalAdd) TP.journalAdd({ d: TP.today(), hora: timeOf(t.i0), c: 'MES', dir: p.dir > 0 ? 'Compra' : 'Venda', setup: p.setup || 'Pregão simulado', q: p.qty, e: p.entry, s: p.stop0, x: px, fee, plan: p.plan ?? 'Sim', emo: '', note: 'Dia simulado ' + (S.stats.days + 1) + ' · ' + why, sim: 1, mae: Math.max(p.mae || 0, (p.entry - px) * p.dir), mfe: Math.max(p.mfe || 0, (px - p.entry) * p.dir) });
     if (r > 0) TP.addXP(3); else TP.save();
     checkMeta();
   };
@@ -227,6 +227,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       }
       const p = y.pos;
       if (p) {
+        p.mae = Math.max(p.mae || 0, (p.entry - px) * p.dir); p.mfe = Math.max(p.mfe || 0, (px - p.entry) * p.dir);
         if ((p.dir > 0 && px <= p.stop) || (p.dir < 0 && px >= p.stop)) { const cap = D.ev && i === D.ev.i ? Infinity : 2 * TICK; closePos(p.dir > 0 ? Math.max(Math.min(px, p.stop), p.stop - cap) : Math.min(Math.max(px, p.stop), p.stop + cap), p.stop === p.entry ? 'Stop no zero' : 'Stop'); }
         else if ((p.dir > 0 && px >= p.tgt) || (p.dir < 0 && px <= p.tgt)) closePos(p.tgt, 'Alvo');
       }
