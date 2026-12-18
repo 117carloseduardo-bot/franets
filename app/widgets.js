@@ -329,7 +329,72 @@ function daytype(el) {
   next();
 }
 
+// ---------- 3.3 Pode operar agora? ----------
+function news(el) {
+  const EV = [['CPI', '08:30'], ['Payroll (NFP)', '08:30'], ['PCE', '08:30'], ['Seguro-desemprego', '08:30'], ['ISM industrial', '10:00'], ['FOMC (decisão)', '14:00'], ['Coletiva do FOMC', '14:30']];
+  const toM = s => +s.slice(0, 2) * 60 + +s.slice(3), toS = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  let sc = { n: 0, ok: 0 }, cur;
+  const gen = () => {
+    const e = TP.pick(EV), win = TP.pick([2, 3, 5]), off = TP.pick([-12, -7, -5, -4, -3, -2, -1, 1, 2, 3, 4, 6, 10, 15]), act = TP.pick(['abrir', 'manter', 'fechar']);
+    const now = toM(e[1]) + off, inWin = Math.abs(off) <= win, rule = TP.pick(['tudo', 'tudo', 'lucro']);
+    // regra "tudo": proibido abrir, manter ou fechar dentro da janela; "lucro": pode operar, mas o lucro feito na janela é anulado
+    return { e, win, off, act, now, inWin, rule };
+  };
+  const draw = (pick) => {
+    const c = cur, txt = { abrir: 'abrir uma posição nova', manter: 'continuar com a posição aberta', fechar: 'fechar a posição que já está aberta' }[c.act];
+    el.innerHTML = `<p style="margin-top:0">Hoje tem <strong>${c.e[0]}</strong> às <strong>${c.e[1]} ET</strong>. A regra da sua mesa proíbe ${c.rule === 'tudo' ? 'qualquer operação (abrir, manter ou fechar)' : 'lucrar com trades feitos'} de <strong>${c.win} minutos antes até ${c.win} minutos depois</strong> da divulgação.</p>
+      <p>São <strong>${toS(c.now)}</strong> e você quer <strong>${txt}</strong>.${c.act !== 'abrir' ? ' (A posição foi aberta às ' + toS(c.now - 6) + '.)' : ''}</p>
+      ${pick == null ? `<div class="row"><button class="btn ghost" data-a="1">Pela regra da mesa, pode</button><button class="btn ghost" data-a="0">Pela regra da mesa, não pode</button></div>` : (() => {
+        const right = c.rule === 'lucro' ? true : !c.inWin;
+        const good = (pick === 1) === right;
+        const extra = c.act === 'manter' && !c.inWin && c.off < 0 ? ` Mas atenção: em ${-c.off} min começa a janela; se a posição continuar aberta, vira violação. Saia antes.` : '';
+        const prud = c.inWin && c.rule === 'tudo' ? '' : c.act === 'abrir' && Math.abs(c.off) <= 5 ? ' Pela prática do curso (zerado de 2 a 5 minutos antes e esperar de 5 a 15 depois), mesmo que a regra permita, o melhor é não abrir agora.' : c.act === 'abrir' && c.off > 0 && c.off < 15 ? ' Pela prática do curso, espere de 5 a 15 minutos depois da divulgação para o mercado digerir.' : '';
+        return `<div class="fb ${good ? 'ok' : 'no'}">${good ? 'Certo.' : 'Errado.'} ${c.rule === 'lucro' ? 'Essa mesa não proíbe a operação em si, mas anula o lucro de trades feitos na janela. Você pode, mas não adianta lucrar ali.' : c.inWin ? `${toS(c.now)} está dentro da janela (${toS(toM(c.e[1]) - c.win)} a ${toS(toM(c.e[1]) + c.win)}). Qualquer ação agora é violação.` : `${toS(c.now)} está fora da janela (${toS(toM(c.e[1]) - c.win)} a ${toS(toM(c.e[1]) + c.win)}).`}${extra}${prud}</div><button class="btn sm" id="nn">Próxima situação</button>`;
+      })()}
+      <p class="small mute">Placar: ${sc.ok}/${sc.n}. Situações hipotéticas; leia sempre a regra exata da sua mesa.</p>`;
+    $$('[data-a]', el).forEach(b => b.onclick = () => { const p = +b.dataset.a, right = cur.rule === 'lucro' ? true : !cur.inWin; sc.n++; if ((p === 1) === right) { sc.ok++; TP.addXP(2); } draw(p); });
+    const n = $('#nn', el); if (n) n.onclick = () => { cur = gen(); draw(); };
+  };
+  cur = gen(); draw();
+}
+
+// ---------- 3.7 Seis meses de conta financiada ----------
+function funded(el) {
+  const s = TP.store.get('w-fund', { wr: 45, rr: 2, risk: 200, cushion: 2000, split: 90 });
+  el.innerHTML = `<p class="small" style="margin-top:0">Conta financiada de 50 mil, drawdown trailing EOD de 2.000 que trava no saldo inicial, até 3 trades por dia, 20 pregões por mês. No fim de cada mês você saca tudo o que passar do saldo mínimo exigido (50.000 + colchão). Se tocar o piso, a conta acaba.</p>
+    <div class="formgrid"><div><label for="fw">Taxa de acerto (%)</label><input id="fw" inputmode="decimal" value="${s.wr}"></div><div><label for="fr">Payoff</label><input id="fr" inputmode="decimal" value="${s.rr}"></div><div><label for="fk">Risco por trade</label><input id="fk" inputmode="decimal" value="${s.risk}"></div><div><label for="fc">Colchão exigido para sacar</label><input id="fc" inputmode="decimal" value="${s.cushion}"></div><div><label for="fs">Sua parte do lucro (%)</label><input id="fs" inputmode="decimal" value="${s.split}"></div></div>
+    <button class="btn acc" id="fgo" style="margin:12px 0">Simular 4.000 trajetórias de 6 meses</button><div id="fout"></div>`;
+  const sim = (o, risk) => {
+    let bal = 0, peak = 0, floor = -2000, paid = 0, lost = false, firstPay = 0;
+    for (let mth = 1; mth <= 6 && !lost; mth++) {
+      for (let d = 0; d < 20 && !lost; d++) {
+        let dres = 0;
+        for (let k = 0; k < 3; k++) { if (dres - risk < -1000) break; const r = Math.random() < o.wr ? risk * o.rr : -risk; bal += r; dres += r; if (bal <= floor) { lost = true; break; } }
+        if (bal > peak) { peak = bal; floor = Math.max(floor, Math.min(peak - 2000, 0)); }
+      }
+      if (!lost) { const w = bal - o.cushion; if (w > 0) { paid += w * o.split; bal -= w; if (!firstPay) firstPay = mth; } }
+    }
+    return { paid, lost, firstPay };
+  };
+  $('#fgo', el).onclick = () => {
+    const o = { wr: TP.parseNum($('#fw', el).value) / 100, rr: TP.parseNum($('#fr', el).value), risk: TP.parseNum($('#fk', el).value), cushion: TP.parseNum($('#fc', el).value), split: TP.parseNum($('#fs', el).value) / 100 };
+    if ([o.wr, o.rr, o.risk, o.split].some(x => !(x > 0)) || o.wr >= 1 || !(o.cushion >= 0)) { $('#fout', el).innerHTML = '<div class="fb no">Preencha valores válidos.</div>'; return; }
+    TP.store.set('w-fund', { wr: o.wr * 100, rr: o.rr, risk: o.risk, cushion: o.cushion, split: o.split * 100 });
+    const N = 4000, rows = [.5, 1, 1.5, 2].map(m => {
+      const r = o.risk * m, xs = []; let lost = 0, any = 0;
+      for (let i = 0; i < N; i++) { const x = sim(o, r); xs.push(x.paid); if (x.lost) lost++; if (x.paid > 0) any++; }
+      xs.sort((a, b) => a - b); return { r, m, lost: lost / N, any: any / N, med: xs[N >> 1], p10: xs[Math.floor(N * .1)], p90: xs[Math.floor(N * .9)], mean: xs.reduce((a, b) => a + b, 0) / N };
+    });
+    const best = Math.max(...rows.map(r => r.med));
+    $('#fout', el).innerHTML = `<div class="tbl"><table class="data stack"><thead><tr><th>Risco por trade</th><th>Conta perdida em 6 meses</th><th>Recebeu algum saque</th><th>Recebido (mediana)</th><th>Faixa de 80% dos casos</th></tr></thead><tbody>${rows.map(r => `<tr${r.med === best ? ' style="font-weight:700"' : ''}><td>US$ ${TP.fmt0(r.r)}${r.m === 1 ? ' (o seu)' : ''}</td><td style="color:${r.lost > .3 ? 'var(--bad)' : 'inherit'}">${TP.pct(r.lost, 0)}</td><td>${TP.pct(r.any, 0)}</td><td>US$ ${TP.fmt0(r.med)}</td><td>US$ ${TP.fmt0(r.p10)} a ${TP.fmt0(r.p90)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small mute">Na conta financiada não existe meta: o que importa é quanto chega ao seu bolso sem perder a conta. Compare a coluna "conta perdida" com a mediana recebida: arriscar mais às vezes aumenta a média, mas também a chance de recomeçar do zero (e pagar outra avaliação).</p>`;
+    TP.addXP(2);
+  };
+}
+
 TP.widgets = {
+  '3.3': ['Pode operar agora?', 'Situações sorteadas de horário, evento e regra da mesa.', news],
+  '3.7': ['Seis meses de conta financiada', 'Monte Carlo dos saques: quanto chega ao seu bolso para cada nível de risco.', funded],
   '2.5': ['Treino: que dia vai ser?', 'Primeira hora de um dia simulado. Decida, depois veja o dia inteiro.', daytype],
   '3.6': ['Verificador de consistência', 'Digite seus resultados diários e veja se a regra deixa você sacar ou passar.', consist],
   '3.4': ['Corrida da avaliação: quatro formas de dimensionar', 'Monte Carlo com as mesmas regras para todas as políticas. Mude a estratégia e compare.', race],
