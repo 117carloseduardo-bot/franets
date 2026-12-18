@@ -592,6 +592,59 @@ function routine(el) {
   draw();
 }
 
+// ---------- 2.2 O nível segura ou rompe? ----------
+function levels(el) {
+  const sc = TP.store.get('w-levels', { n: 0, ok: 0 });
+  let S = null, ans = null;
+  const find = () => {
+    for (let k = 0; k < 80; k++) {
+      const D = TP.genPair((Math.random() * 2 ** 31) | 0), t = D.today;
+      if (t[0].o >= D.pdh || t[0].o <= D.pdl) continue; // só aberturas dentro da faixa de ontem
+      for (let i = 3; i < t.length - 8; i++) {
+        const up = t[i].h >= D.pdh, dn = t[i].l <= D.pdl; if (!up && !dn) continue;
+        const lv = up ? D.pdh : D.pdl, dir = up ? 1 : -1, after = t.slice(i + 1, i + 9);
+        const brk = after.some(c => (c.c - lv) * dir > 3), hold = after.some(c => (lv - c.c) * dir > 4);
+        if (brk === hold) break; // ambíguo: tenta outro dia
+        return { D, i, lv, dir, res: brk ? 'rompe' : 'segura', name: up ? 'máxima de ontem (PDH)' : 'mínima de ontem (PDL)' };
+      }
+    }
+    return null;
+  };
+  el.innerHTML = `<p class="small" style="margin-top:0">Dia simulado que abriu dentro da faixa de ontem. O gráfico para no primeiro toque na máxima ou mínima de ontem. Olhe a força da chegada, o volume (barras embaixo) e o contexto.</p>
+    <div class="chartbox" style="height:300px"><canvas id="lvc" style="height:100%" aria-label="Gráfico do dia até o toque no nível"></canvas></div><div id="lvq" style="margin-top:12px"></div>`;
+  const paint = TP.canvas($('#lvc', el), (c, w, h) => {
+    if (!S) return;
+    const t = S.D.today, show = ans ? Math.min(t.length, S.i + 9) : S.i + 1, cs = t.slice(0, show), padR = 70, pw = w - padR - 8, cw = pw / Math.max(show, 30), vh = 40;
+    let hi = Math.max(...cs.map(x => x.h), S.D.pdh), lo = Math.min(...cs.map(x => x.l), S.D.pdl); const m = (hi - lo) * .06; hi += m; lo -= m;
+    const Y = v => 8 + (hi - v) / (hi - lo) * (h - vh - 24), X = i => 8 + i * cw + cw / 2;
+    const ink = TP.css('--ink'), mute = TP.css('--mute'), acc = TP.css('--acc');
+    c.setLineDash([2, 3]); c.strokeStyle = mute; c.fillStyle = mute;
+    [['PDH', S.D.pdh], ['PDL', S.D.pdl], ['Fech. ontem', S.D.pdc]].forEach(([n, v]) => { c.beginPath(); c.moveTo(8, Y(v)); c.lineTo(8 + pw, Y(v)); c.stroke(); c.fillText(n, 8 + pw + 4, Y(v) + 4); });
+    c.setLineDash([]); c.strokeStyle = acc; c.lineWidth = 2; c.beginPath(); c.moveTo(8, Y(S.lv)); c.lineTo(8 + pw, Y(S.lv)); c.stroke(); c.lineWidth = 1;
+    const mv = Math.max(...cs.map(x => x.v));
+    cs.forEach((x, i) => {
+      const up = x.c >= x.o; c.strokeStyle = ink; c.fillStyle = up ? TP.css('--bg') : ink;
+      c.beginPath(); c.moveTo(X(i), Y(x.h)); c.lineTo(X(i), Y(x.l)); c.stroke();
+      const bw = Math.max(1, cw * .7), y1 = Y(Math.max(x.o, x.c)), bh = Math.max(1, Y(Math.min(x.o, x.c)) - y1);
+      c.fillRect(X(i) - bw / 2, y1, bw, bh); c.strokeRect(X(i) - bw / 2, y1, bw, bh);
+      c.fillStyle = i > S.i ? acc : mute; c.globalAlpha = .5; const vv = x.v / mv * (vh - 6); c.fillRect(X(i) - bw / 2, h - 16 - vv, bw, vv); c.globalAlpha = 1;
+    });
+    if (ans) { c.strokeStyle = mute; c.beginPath(); c.moveTo(X(S.i) + cw / 2 + 1, 8); c.lineTo(X(S.i) + cw / 2 + 1, h - 16); c.stroke(); }
+  });
+  const q = () => {
+    if (!S) { $('#lvq', el).innerHTML = '<p>Não achei um cenário claro. <button class="btn sm" id="lvn">Tentar de novo</button></p>'; $('#lvn', el).onclick = next; return; }
+    $('#lvq', el).innerHTML = ans == null
+      ? `<p><strong>O preço chegou na ${S.name}. Nos próximos 40 minutos, o nível segura ou rompe?</strong></p><div class="row"><button class="btn ghost" data-a="segura">Segura (o preço volta)</button><button class="btn ghost" data-a="rompe">Rompe (o preço passa e fica)</button></div><p class="small mute">Placar: ${sc.ok}/${sc.n}</p>`
+      : `<div class="fb ${ans === S.res ? 'ok' : 'no'}">${S.res === 'rompe' ? 'Rompeu: o preço passou do nível e fechou além dele.' : 'Segurou: o preço rejeitou o nível e voltou.'}</div>
+        <p class="small">${S.res === 'rompe' ? 'Rompimentos verdadeiros costumam vir com chegada forte, volume crescente e tipo de dia de tendência. A forma profissional de operar: esperar o reteste (setup 3) em vez de comprar o topo.' : 'Em dias de rotação, os extremos de ontem costumam funcionar como barreira, principalmente com chegada fraca e volume caindo. Operação possível: falso rompimento (setup 4), com stop além do extremo.'} Ninguém acerta sempre: o objetivo é ter um plano para os dois cenários.</p>
+        <p class="small mute">Placar: ${sc.ok}/${sc.n} (${TP.pct(sc.ok / sc.n, 0)}).</p><button class="btn sm" id="lvn">Outro dia</button>`;
+    $$('[data-a]', el).forEach(b => b.onclick = () => { ans = b.dataset.a; sc.n++; if (ans === S.res) { sc.ok++; TP.addXP(3); } TP.store.set('w-levels', sc); paint(); q(); });
+    const n = $('#lvn', el); if (n) n.onclick = next;
+  };
+  const next = () => { S = find(); ans = null; paint(); q(); };
+  next();
+}
+
 // Exercícios gerados na hora dentro de uma aula (mesmo motor do Treino rápido).
 let pcount = 0;
 function practice(host, keys) {
@@ -629,6 +682,7 @@ function econ(el) {
 }
 
 TP.widgets = {
+  '2.2': ['O nível segura ou rompe?', 'Primeiro toque do dia na máxima ou mínima de ontem. Decida, depois veja os 8 candles seguintes (40 minutos).', levels],
   '3.9': ['Nota de processo e protocolo de tilt', 'Registre a nota de processo de cada dia e escreva o seu protocolo. Fica salvo neste navegador.', routine],
   '1.3': ['Quanto custa, de verdade, conseguir uma conta?', 'Valores ilustrativos: ajuste para a mesa que você está avaliando.', econ],
   '1.7': ['Treine: qual ordem usar?', 'Situações sorteadas. Regra de bolso: preço melhor que o atual = limitada; pior = stop.', el => practice(el, ['ordem'])],
