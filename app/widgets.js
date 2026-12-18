@@ -182,7 +182,99 @@ function footprint(el) {
   sc = gen(); picked = null; draw();
 }
 
+// ---------- 3.4 Corrida da avaliação: políticas de risco ----------
+function race(el) {
+  const s = TP.store.get('w-race', { wr: 45, rr: 2, base: 200 });
+  const POL = [
+    ['Fixo', 'Mesmo risco-base em todo trade.'],
+    ['Modos (aula 3.4)', 'Defesa com 40% do DD perdido, sobrevivência com 70%, fechamento perto da meta.'],
+    ['Martingale', 'Dobra o risco após cada perda e volta ao base após um ganho.'],
+    ['Tudo ou nada', 'Risco de metade do espaço até o piso, sempre.']
+  ];
+  const sim = (o, pol) => {
+    let bal = 0, peak = 0, floor = -o.dd, trades = 0, risk = o.base;
+    for (let day = 1; day <= 60; day++) {
+      let dres = 0;
+      for (let k = 0; k < 3; k++) {
+        const room = bal - floor;
+        if (pol === 0) risk = o.base;
+        else if (pol === 1) {
+          const lost = (o.dd - room) / o.dd, left = o.meta - bal;
+          risk = lost >= .7 ? o.base * .3 : lost >= .4 ? o.base * .5 : o.base;
+          if (left < 2 * o.base) risk = Math.min(risk, Math.max(left / o.rr, 25));
+        } else if (pol === 3) risk = room / 2;
+        risk = Math.min(risk, room);
+        if (dres - risk < -o.daily) break;
+        const win = Math.random() < o.wr, r = win ? risk * o.rr : -risk;
+        bal += r; dres += r; trades++;
+        if (pol === 2) risk = win ? o.base : risk * 2;
+        if (bal <= floor + 1e-9) return { st: 0, trades };
+        if (bal >= o.meta) return { st: 1, trades };
+      }
+      if (bal > peak) { peak = bal; floor = Math.max(floor, Math.min(peak - o.dd, 0)); }
+    }
+    return { st: 2, trades };
+  };
+  el.innerHTML = `<p class="small" style="margin-top:0">Conta de 50 mil com meta de 3.000, drawdown trailing EOD de 2.000 (trava no saldo inicial), limite diário de 1.000, até 3 trades por dia e 60 dias. A estratégia é a mesma nas quatro colunas; muda só a forma de dimensionar.</p>
+    <div class="formgrid"><div><label for="rw">Taxa de acerto (%)</label><input id="rw" inputmode="decimal" value="${s.wr}"></div><div><label for="rr">Payoff</label><input id="rr" inputmode="decimal" value="${s.rr}"></div><div><label for="rb">Risco-base (US$)</label><input id="rb" inputmode="decimal" value="${s.base}"></div></div>
+    <div class="row" style="margin:12px 0"><button class="btn acc" id="rgo">Correr 5.000 avaliações por política</button><button class="btn ghost sm" id="rz">Sem vantagem (WR 33%, payoff 2)</button></div>
+    <div id="rout"></div>`;
+  const run = () => {
+    const o = { wr: TP.parseNum($('#rw', el).value) / 100, rr: TP.parseNum($('#rr', el).value), base: TP.parseNum($('#rb', el).value), meta: 3000, dd: 2000, daily: 1000 };
+    if ([o.wr, o.rr, o.base].some(x => !(x > 0)) || o.wr >= 1) { $('#rout', el).innerHTML = '<div class="fb no">Preencha valores positivos (taxa de acerto abaixo de 100%).</div>'; return; }
+    TP.store.set('w-race', { wr: o.wr * 100, rr: o.rr, base: o.base });
+    const N = 5000, res = POL.map((_, p) => { const c = [0, 0, 0], t = []; for (let i = 0; i < N; i++) { const x = sim(o, p); c[x.st]++; if (x.st === 1) t.push(x.trades); } t.sort((a, b) => a - b); return { c, mt: t.length ? t[t.length >> 1] : NaN }; });
+    const best = Math.max(...res.map(r => r.c[1])), e = o.wr * o.rr - (1 - o.wr);
+    $('#rout', el).innerHTML = `<p class="small">Expectativa da estratégia: <strong>${e >= 0 ? '+' : ''}${TP.fmt(e)}R</strong> por trade.</p>
+      <div class="grid g2">${res.map((r, p) => `<div class="card" style="background:var(--bg)${r.c[1] === best ? ';outline:2px solid var(--acc)' : ''}"><strong>${POL[p][0]}</strong><p class="small mute" style="margin:2px 0 8px">${POL[p][1]}</p>
+        <div class="kpi"><b style="font-size:28px">${TP.pct(r.c[1] / N, 1)}</b> <span class="small">aprovadas</span></div>
+        <div class="small">Reprovadas ${TP.pct(r.c[0] / N, 1)} · sem resultado ${TP.pct(r.c[2] / N, 1)}${isNaN(r.mt) ? '' : ` · mediana de ${r.mt} trades até a meta`}</div></div>`).join('')}</div>
+      <p class="small mute">${e <= 0 ? 'Sem vantagem, nenhuma política salva: as que parecem melhores só jogam a moeda com mais força. Primeiro construa a vantagem.' : 'Repare que o martingale e o tudo ou nada aprovam rápido quando dão certo, mas quebram com muito mais frequência. O dimensionamento por modos troca um pouco de velocidade por sobrevivência.'}</p>`;
+    TP.addXP(2);
+  };
+  $('#rgo', el).onclick = run;
+  $('#rz', el).onclick = () => { $('#rw', el).value = 33; $('#rr', el).value = 2; run(); };
+}
+
+// ---------- 3.8 Kelly e frações ----------
+function kelly(el) {
+  el.innerHTML = `<div class="formgrid"><div><label for="kw">Taxa de acerto (%)</label><input id="kw" inputmode="decimal" value="45"></div><div><label for="kp">Payoff</label><input id="kp" inputmode="decimal" value="2"></div><div><label for="kd">Drawdown da conta (US$)</label><input id="kd" inputmode="decimal" value="2000"></div><div><label for="kn">Trades na amostra</label><input id="kn" inputmode="decimal" value="100"></div></div><div id="kout" style="margin-top:12px"></div>`;
+  const upd = () => {
+    const w = TP.parseNum($('#kw', el).value) / 100, p = TP.parseNum($('#kp', el).value), d = TP.parseNum($('#kd', el).value), n = TP.parseNum($('#kn', el).value);
+    if (!(w > 0 && w < 1 && p > 0 && d > 0 && n > 1)) { $('#kout', el).innerHTML = '<div class="fb no">Preencha valores válidos.</div>'; return; }
+    const f = w - (1 - w) / p, se = Math.sqrt(w * (1 - w) / n), wl = Math.max(0.01, w - 1.96 * se), fl = wl - (1 - wl) / p;
+    if (f <= 0) { $('#kout', el).innerHTML = `<div class="fb no">Kelly = ${TP.pct(f, 1)}: sem vantagem, a fração ótima é <strong>não operar</strong>.</div>`; return; }
+    const rows = [[1, 'Kelly integral'], [.5, '1/2 Kelly'], [.25, '1/4 Kelly'], [.125, '1/8 Kelly']];
+    $('#kout', el).innerHTML = `<div class="bars">${rows.map(([m, l]) => `<div class="r"><span>${l}</span><div class="t"><span class="${m === 1 ? 'a' : ''}" style="width:${Math.min(100, f * m * 400)}%"></span></div><span style="white-space:nowrap">US$ ${TP.fmt0(d * f * m)}</span></div>`).join('')}</div>
+      <p class="small">Kelly integral: <strong>${TP.pct(f, 1)}</strong> do drawdown. Com ${n | 0} trades, a taxa de acerto verdadeira pode estar perto de ${TP.pct(wl, 0)} (limite inferior de 95%); nesse caso o Kelly seria ${fl > 0 ? TP.pct(fl, 1) : '<strong>zero ou negativo</strong>'}. ${fl <= 0 ? 'Sua vantagem ainda não está provada estatisticamente.' : 'É por isso que se usa uma fração.'}</p>
+      <p class="small mute">A faixa recomendada no curso é de 5% a 12% do drawdown: ${TP.money(d * .05)} a ${TP.money(d * .12)} por trade.</p>`;
+  };
+  $$('input', el).forEach(i => i.oninput = upd); upd();
+}
+
+// ---------- 3.6 Verificador de consistência ----------
+function consist(el) {
+  const s = TP.store.get('w-cons', { days: '450, -200, 1800, 300, 650', pct: 40, meta: 3000 });
+  el.innerHTML = `<div class="formgrid"><div style="grid-column:1/-1"><label for="cd">Resultado de cada dia (separe por vírgula ou espaço)</label><input id="cd" value="${esc(s.days)}"></div><div><label for="cp">Regra (% máximo de um dia)</label><input id="cp" inputmode="decimal" value="${s.pct}"></div><div><label for="cm">Meta de lucro</label><input id="cm" inputmode="decimal" value="${s.meta}"></div></div><div id="cout" style="margin-top:12px"></div>`;
+  const upd = () => {
+    const raw = $('#cd', el).value, pct = TP.parseNum($('#cp', el).value) / 100, meta = TP.parseNum($('#cm', el).value);
+    const days = raw.replace(/,(?=\s|-|$)/g, ' ').split(/[\s;]+/).filter(Boolean).map(TP.parseNum).filter(x => !isNaN(x));
+    TP.store.set('w-cons', { days: raw, pct: pct * 100, meta });
+    if (!days.length || !(pct > 0 && pct < 1) || !(meta > 0)) { $('#cout', el).innerHTML = '<div class="fb no">Informe ao menos um dia, uma regra entre 1% e 99% e a meta.</div>'; return; }
+    const tot = days.reduce((a, b) => a + b, 0), best = Math.max(...days), need = Math.max(meta, best > 0 ? best / pct : 0), ok = tot >= need, cap = need * pct;
+    const mx = Math.max(...days.map(Math.abs), 1);
+    $('#cout', el).innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;border-bottom:1px solid var(--line);margin-bottom:8px">${days.map(d => `<div title="${TP.fmt0(d)}" style="flex:1;max-width:40px;height:${Math.abs(d) / mx * 100}%;background:${d === best && d > 0 ? 'var(--acc)' : d < 0 ? 'var(--line)' : 'var(--ink)'};${d < 0 ? 'opacity:.6' : ''}"></div>`).join('')}</div>
+      <p>Lucro total: <strong>US$ ${TP.fmt0(tot)}</strong> · maior dia: <strong>US$ ${TP.fmt0(best)}</strong> (${tot > 0 ? TP.pct(best / tot, 0) : '—'} do total).</p>
+      <div class="fb ${ok ? 'ok' : 'no'}">${ok ? `Aprovado nas duas regras: meta batida e nenhum dia acima de ${TP.pct(pct, 0)}.` : `Lucro mínimo exigido: <strong>US$ ${TP.fmt0(need)}</strong>${need > meta ? ` (o maior dia ÷ ${TP.pct(pct, 0)} passou da meta de ${TP.fmt0(meta)})` : ''}. Faltam <strong>US$ ${TP.fmt0(need - tot)}</strong>, sem fazer nenhum dia acima de US$ ${TP.fmt0(best)}; se fizer, a exigência sobe.`}</div>
+      <p class="small mute">Stop de ganho diário sugerido para esta meta: até US$ ${TP.fmt0(meta * pct * .9)} (90% do limite de um dia sobre a meta). Em vermelhão, o maior dia.</p>`;
+  };
+  $$('input', el).forEach(i => i.oninput = upd); upd();
+}
+
 TP.widgets = {
+  '3.6': ['Verificador de consistência', 'Digite seus resultados diários e veja se a regra deixa você sacar ou passar.', consist],
+  '3.4': ['Corrida da avaliação: quatro formas de dimensionar', 'Monte Carlo com as mesmas regras para todas as políticas. Mude a estratégia e compare.', race],
+  '3.8': ['Calculadora de Kelly', 'Mostra a fração "ótima" e o quanto ela depende de uma estimativa incerta.', kelly],
   '3.1': ['Leia o footprint', 'Cenários simplificados para treinar o olho. Na tela real, o padrão é bem mais sutil.', footprint],
   '3.2': ['Perfil de volume de um dia simulado', 'Um dia novo do pregão simulado a cada clique, com POC e área de valor calculados.', profile],
   '1.4': ['Veja o piso se mover', 'Edite os dias ou use um dos exemplos. Compare os três tipos de drawdown com os mesmos saldos.', el => TP.lab.dd(el)],
