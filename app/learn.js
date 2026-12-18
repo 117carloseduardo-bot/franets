@@ -160,11 +160,16 @@ const CTA = {
   '3.5': ['laboratorio', 'Rode o simulador de Monte Carlo agora']
 };
 
+const tools = () => {
+  const ls = TP.lessons.filter(l => TP.widgets?.[l.sec]);
+  return `<h2>Todas as ferramentas interativas</h2><p class="mute">${ls.length} ferramentas espalhadas pelas aulas. Cada uma abre na aula correspondente.</p>
+    <div class="tbl"><table class="data stack"><thead><tr><th>Aula</th><th>Ferramenta</th></tr></thead><tbody>${ls.map(l => `<tr><td>${esc(l.sec)}</td><td><a href="#${l.id}" style="color:var(--ink);font-weight:600">${esc(TP.widgets[l.sec][0])}</a> <span class="small mute">${esc(TP.widgets[l.sec][1])}</span></td></tr>`).join('')}</tbody></table></div>`;
+};
 TP.views.aulas = { title: 'Aulas', render(el) {
   el.innerHTML = `<h1 style="margin-top:28px">Aulas</h1><p class="mute">Leia em ordem. Cada aula termina com um teste rápido; marque como estudada para avançar a barra do nível.</p>` +
     TP.parts.map(p => { const s = p.id >= 1 && p.id <= 3 ? levelStats(p.id) : null;
       return `<h2>${esc(p.name)}</h2>${s ? `<div class="pbar" style="max-width:420px"><span style="width:${Math.round(s.pct * 100)}%"></span></div><p class="small mute">${s.read}/${s.total} aulas · ${s.ok}/${s.qn} questões</p>` : ''}
-      <div class="mods">${p.lessons.map(l => `<a class="mod" href="#${l.id}"><span class="pill ${TP.prog.read[l.id] ? 'a' : ''}">${TP.prog.read[l.id] ? 'estudada' : l.kind === 'ex' ? 'exercícios' : l.kind === 'gab' ? 'gabarito' : 'aula'}</span><h3 style="margin-top:8px;font-size:21px">${esc(l.title)}</h3></a>`).join('')}</div>`; }).join('');
+      <div class="mods">${p.lessons.map(l => `<a class="mod" href="#${l.id}"><span class="pill ${TP.prog.read[l.id] ? 'a' : ''}">${TP.prog.read[l.id] ? 'estudada' : l.kind === 'ex' ? 'exercícios' : l.kind === 'gab' ? 'gabarito' : 'aula'}</span><h3 style="margin-top:8px;font-size:21px">${esc(l.title)}</h3>${TP.widgets?.[l.sec] ? `<span class="small" style="color:var(--acc);font-weight:700">◆ ${esc(TP.widgets[l.sec][0])}</span>` : ''}</a>`).join('')}</div>`; }).join('') + tools();
 } };
 
 TP.lessonView = (el, id) => {

@@ -19,6 +19,7 @@ A pasta **[app/](app/)** tem a versão interativa do curso (abra `app/index.html
 - 89 questões com correção e explicação, mais um treino de cálculos gerados na hora;
 - pregão simulado: dias de mercado gerados candle a candle, operados numa conta de avaliação com regras reais;
 - laboratório de risco (tamanho de posição, drawdown visual, expectativa e sequências, Monte Carlo);
-- flashcards do glossário, diário de trades com estatísticas e prova final cronometrada.
+- 27 ferramentas dentro das aulas: livro de ofertas, footprint, perfil de volume, treinos de tipo de dia e de "segura ou rompe", comparador de políticas de risco, Kelly, consistência, conta financiada, jogo de decisões sob pressão e outras;
+- flashcards do glossário, diário de trades com estatísticas (incluindo MAE/MFE), "Meu plano" com verificação automática e prova final cronometrada.
 
 Depois de editar o curso em Markdown, rode `python3 app/build.py` para atualizar o app.
