@@ -281,28 +281,52 @@ TP.views.treino = { title: 'Treino rápido', render(el) {
 } };
 
 // ---------------- FLASHCARDS (caixas de Leitner) ----------------
+const FORM = [
+  ['Expectativa (em R)', 'E = WR × ganho médio − (1 − WR) × perda média. Ex.: 45% × 2R − 55% × 1R = +0,35R por trade.'],
+  ['Acerto de equilíbrio', 'WR mínima = 1 ÷ (1 + payoff). Payoff 2 → 33,3%; payoff 1 → 50%.'],
+  ['Profit factor', 'PF = soma dos ganhos ÷ soma das perdas. Acima de 1 = lucrativo; 1,3 a 2 é saudável.'],
+  ['Vidas', 'Vidas = drawdown ÷ risco por trade. Abaixo de 8 vidas, você está apostando.'],
+  ['Trades até a meta', 'Trades (média) = meta ÷ (expectativa em R × risco por trade). Ex.: 3.000 ÷ (0,3 × 250) = 40.'],
+  ['Aprovação sem vantagem', 'P(aprovar) ≈ drawdown ÷ (drawdown + meta), com drawdown estático. Trailing e custos pioram.'],
+  ['Tamanho da posição', 'Contratos = risco em dinheiro ÷ (stop em pontos × valor do ponto), sempre arredondando para baixo.'],
+  ['Resultado em R', 'R = resultado em dinheiro ÷ risco inicial em dinheiro.'],
+  ['Regra de consistência', 'Lucro total mínimo = maior dia ÷ X%. Ex.: 1.800 ÷ 40% = 4.500.'],
+  ['Piso do trailing EOD', 'Piso = maior fechamento − drawdown, nunca acima do saldo inicial (quando trava). Só sobe no fechamento.'],
+  ['Piso do trailing intradiário', 'Piso = maior saldo atingido (inclusive lucro aberto) − drawdown. Sobe em tempo real.'],
+  ['Kelly', 'f* = WR − (1 − WR) ÷ payoff. Use de 1/4 a 1/8 dessa fração.'],
+  ['VWAP', 'VWAP = Σ(preço típico × volume) ÷ Σ volume. Preço típico = (máx + mín + fech.) ÷ 3.'],
+  ['True Range', 'TR = maior entre máx − mín, |máx − fech. anterior| e |mín − fech. anterior|. ATR = média dos TR.'],
+  ['Sequência de perdas', 'Chance de as próximas k serem todas perdas = (1 − WR)^k. Em centenas de trades, ver uma sequência longa é quase certo.'],
+  ['Fuso NY → Brasília', 'Horário de verão nos EUA (março a novembro): Brasília = ET + 1h. Fora dele: ET + 2h.'],
+  ['Saque da conta financiada', 'Saque máximo = saldo − saldo mínimo exigido; você recebe o saque × a sua parte (ex.: 90%).'],
+  ['Nota de processo', 'Rotina pré-mercado 2 + só setups do plano 3 + tamanho e stops 3 + limites e pausas 2 = 10.']
+].map(([t, d]) => ({ t: 'Fórmula: ' + t, d, f: 1 }));
+
 TP.views.flashcards = { title: 'Flashcards', render(el) {
   const boxes = TP.store.get('cards', {});
-  let inv = TP.store.get('cardsInv', false), cur = null, flipped = false;
+  let inv = TP.store.get('cardsInv', false), dk = TP.store.get('cardsDeck', 'g'), cur = null, flipped = false;
+  const deck = () => dk === 'f' ? FORM : dk === 't' ? [...TP.glossary, ...FORM] : TP.glossary;
   const box = t => boxes[t] || 1;
   const pickCard = () => {
-    const w = TP.glossary.map(c => ({ c, w: [0, 16, 8, 4, 2, 1][box(c.t)] }));
+    const w = deck().map(c => ({ c, w: [0, 16, 8, 4, 2, 1][box(c.t)] }));
     let r = Math.random() * w.reduce((a, b) => a + b.w, 0);
     for (const x of w) { if ((r -= x.w) <= 0 && x.c !== cur) return x.c; }
-    return TP.pick(TP.glossary);
+    return TP.pick(deck());
   };
   const draw = () => {
-    const counts = [1, 2, 3, 4, 5].map(b => TP.glossary.filter(c => box(c.t) === b).length);
+    const counts = [1, 2, 3, 4, 5].map(b => deck().filter(c => box(c.t) === b).length);
     el.innerHTML = `<h1 style="margin-top:28px">Flashcards</h1>
       <p class="mute">Clique no cartão para virar. Cartões que você sabe sobem de caixa e aparecem menos; os que erra voltam para a caixa 1.</p>
+      <div class="tabs">${[['g', 'Glossário (' + TP.glossary.length + ')'], ['f', 'Fórmulas (' + FORM.length + ')'], ['t', 'Tudo']].map(([k, l]) => `<button aria-pressed="${dk === k}" data-dk="${k}">${l}</button>`).join('')}</div>
       <div class="boxes" aria-label="Cartões por caixa">${counts.map((n, i) => `<div><b>${n}</b>caixa ${i + 1}</div>`).join('')}</div>
       <div class="row" style="margin:14px 0"><label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="inv" style="width:auto;min-height:0" ${inv ? 'checked' : ''}> Modo inverso: ver a definição e lembrar o termo</label></div>
       <button class="flash ${flipped ? 'back' : ''}" id="card" aria-live="polite">${flipped
         ? `<span class="term" style="font-size:28px;margin-bottom:12px">${esc(cur.t)}</span><span class="def">${TP.md(cur.d).replace(/^<p>|<\/p>$/g, '')}</span>`
         : inv ? `<span class="def" style="font-size:22px">${TP.md(cur.d).replace(/^<p>|<\/p>$/g, '')}</span><span class="small" style="margin-top:14px;font-weight:600">Qual é o termo?</span>`
-              : `<span class="term">${esc(cur.t)}</span><span class="small" style="margin-top:14px;font-weight:600">O que significa?</span>`}</button>
+              : `<span class="term">${esc(cur.t)}</span><span class="small" style="margin-top:14px;font-weight:600">${cur.f ? 'Qual é a fórmula?' : 'O que significa?'}</span>`}</button>
       <div class="big2" style="margin-top:12px"><button class="btn ghost" id="no" ${flipped ? '' : 'disabled'}>Não sabia</button><button class="btn" id="yes" ${flipped ? '' : 'disabled'}>Sabia</button></div>
       <p class="small mute">Caixa atual deste cartão: ${box(cur.t)} de 5.</p>`;
+    $$('[data-dk]', el).forEach(b => b.onclick = () => { dk = b.dataset.dk; TP.store.set('cardsDeck', dk); cur = pickCard(); flipped = false; draw(); });
     $('#card', el).onclick = () => { flipped = !flipped; draw(); };
     $('#inv', el).onchange = e => { inv = e.target.checked; TP.store.set('cardsInv', inv); flipped = false; draw(); };
     const ans = ok => { boxes[cur.t] = ok ? Math.min(5, box(cur.t) + 1) : 1; TP.store.set('cards', boxes); if (ok) TP.addXP(2); TP.bump('cards'); cur = pickCard(); flipped = false; draw(); };
