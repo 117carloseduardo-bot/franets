@@ -271,7 +271,66 @@ function consist(el) {
   $$('input', el).forEach(i => i.oninput = upd); upd();
 }
 
+// ---------- 2.5 Adivinhe o tipo de dia pela primeira hora ----------
+function daytype(el) {
+  let D, real, show = 12, guess = null;
+  const sc = TP.store.get('w-daytype', { n: 0, ok: 0 });
+  el.innerHTML = `<p class="small" style="margin-top:0">Você vê só a primeira hora (12 candles de 5 min) de um dia do pregão simulado, com a VWAP (linha tracejada), a faixa da primeira meia hora (<em>opening range</em>, sombreada) e a máxima e a mínima de ontem. Use o checklist da aula e decida.</p>
+    <div class="chartbox" style="height:300px"><canvas id="dtc" style="height:100%" aria-label="Gráfico de candles do dia simulado"></canvas></div>
+    <div id="dtq" style="margin-top:12px"></div>`;
+  const paint = TP.canvas($('#dtc', el), (c, w, h) => {
+    if (!D) return;
+    const t = D.today.slice(0, show), padR = 64, pw = w - padR - 8, cw = pw / (show === 12 ? 22 : 78);
+    let hi = Math.max(...t.map(x => x.h)), lo = Math.min(...t.map(x => x.l));
+    const near = v => v < hi + (hi - lo) * 1.5 && v > lo - (hi - lo) * 1.5;
+    [D.pdh, D.pdl].forEach(v => { if (near(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } });
+    const m = (hi - lo) * .08 || 1; hi += m; lo -= m;
+    const Y = v => 8 + (hi - v) / (hi - lo) * (h - 24), X = i => 8 + i * cw + cw / 2;
+    const ink = TP.css('--ink'), mute = TP.css('--mute'), acc = TP.css('--acc'), line = TP.css('--line');
+    const or = D.today.slice(0, 6), orH = Math.max(...or.map(x => x.h)), orL = Math.min(...or.map(x => x.l));
+    c.fillStyle = line; c.globalAlpha = .5; c.fillRect(8, Y(orH), pw, Y(orL) - Y(orH)); c.globalAlpha = 1;
+    c.setLineDash([2, 3]); c.strokeStyle = mute; c.fillStyle = mute; c.textAlign = 'left';
+    [['Máx. ontem', D.pdh], ['Mín. ontem', D.pdl]].forEach(([n, v]) => {
+      if (v > hi || v < lo) { c.fillText((v > hi ? '↑ ' : '↓ ') + n + ' ' + TP.fmt(v), w - padR - 110, v > hi ? 14 : h - 8); return; }
+      c.beginPath(); c.moveTo(8, Y(v)); c.lineTo(8 + pw, Y(v)); c.stroke(); c.fillText(n, 8 + pw + 4, Y(v) + 4);
+    });
+    let pv = 0, vv = 0; c.strokeStyle = acc; c.lineWidth = 1.5; c.setLineDash([5, 3]); c.beginPath();
+    t.forEach((x, i) => { pv += (x.h + x.l + x.c) / 3 * x.v; vv += x.v; const y = Y(pv / vv); i ? c.lineTo(X(i), y) : c.moveTo(X(i), y); }); c.stroke();
+    c.setLineDash([]); c.lineWidth = 1;
+    t.forEach((x, i) => {
+      const up = x.c >= x.o; c.strokeStyle = ink; c.fillStyle = up ? TP.css('--bg') : ink;
+      c.beginPath(); c.moveTo(X(i), Y(x.h)); c.lineTo(X(i), Y(x.l)); c.stroke();
+      const bw = Math.max(1, cw * .7), y1 = Y(Math.max(x.o, x.c)), bh = Math.max(1, Y(Math.min(x.o, x.c)) - y1);
+      c.fillRect(X(i) - bw / 2, y1, bw, bh); c.strokeRect(X(i) - bw / 2, y1, bw, bh);
+    });
+    if (show === 12) { c.strokeStyle = mute; c.beginPath(); c.moveTo(X(11) + cw / 2 + 2, 8); c.lineTo(X(11) + cw / 2 + 2, h - 16); c.stroke(); }
+    c.fillStyle = mute; c.textAlign = 'left'; c.fillText('9:30', 8, h - 2); c.textAlign = 'right'; c.fillText(show === 12 ? '' : '16:00', 8 + pw, h - 2);
+  });
+  const clues = () => {
+    const t = D.today, f = t.slice(0, 12), o = t[0].o, last = f[11].c, inside = o <= D.pdh && o >= D.pdl;
+    let pv = 0, vv = 0, cross = 0, prev = null; f.forEach(x => { pv += (x.h + x.l + x.c) / 3 * x.v; vv += x.v; const s = x.c > pv / vv; if (prev != null && s !== prev) cross++; prev = s; });
+    const or = t.slice(0, 6), orH = Math.max(...or.map(x => x.h)), orL = Math.min(...or.map(x => x.l));
+    return [`Abertura ${inside ? 'dentro' : 'fora'} da faixa de ontem${inside ? '' : ` (${o > D.pdh ? 'acima da máxima' : 'abaixo da mínima'})`}.`,
+      `Às 10:30 o preço está ${last > orH ? 'acima' : last < orL ? 'abaixo' : 'dentro'} do opening range.`,
+      `O preço cruzou a VWAP ${cross} ${cross === 1 ? 'vez' : 'vezes'} na primeira hora.`];
+  };
+  const q = () => {
+    const opts = ['up', 'down', 'rot'];
+    $('#dtq', el).innerHTML = guess == null
+      ? `<p><strong>Que tipo de dia vai ser?</strong></p><div class="row">${opts.map(k => `<button class="btn ghost" data-k="${k}">${TP.DAYTYPES[k]}</button>`).join('')}</div><p class="small mute">Placar: ${sc.ok}/${sc.n}${sc.n ? ` (${TP.pct(sc.ok / sc.n, 0)})` : ''}</p>`
+      : `<div class="fb ${guess === real ? 'ok' : 'no'}">${guess === real ? 'Acertou' : 'Não foi dessa vez'}: o dia terminou como <strong>${TP.DAYTYPES[real]}</strong>.</div>
+        <ul class="small">${clues().map(x => `<li>${x}</li>`).join('')}</ul>
+        <p class="small mute">Pistas não são certezas: mesmo traders experientes erram o tipo de dia com frequência. O que importa é reconhecer cedo quando errou e mudar de estratégia. Placar: ${sc.ok}/${sc.n} (${TP.pct(sc.ok / sc.n, 0)}).</p>
+        <button class="btn sm" id="dtn">Outro dia</button>`;
+    $$('[data-k]', el).forEach(b => b.onclick = () => { guess = b.dataset.k; sc.n++; if (guess === real) { sc.ok++; TP.addXP(3); } TP.store.set('w-daytype', sc); show = 78; paint(); q(); });
+    const n = $('#dtn', el); if (n) n.onclick = next;
+  };
+  const next = () => { D = TP.genPair((Math.random() * 2 ** 31) | 0); real = TP.realizedType(D); show = 12; guess = null; paint(); q(); };
+  next();
+}
+
 TP.widgets = {
+  '2.5': ['Treino: que dia vai ser?', 'Primeira hora de um dia simulado. Decida, depois veja o dia inteiro.', daytype],
   '3.6': ['Verificador de consistência', 'Digite seus resultados diários e veja se a regra deixa você sacar ou passar.', consist],
   '3.4': ['Corrida da avaliação: quatro formas de dimensionar', 'Monte Carlo com as mesmas regras para todas as políticas. Mude a estratégia e compare.', race],
   '3.8': ['Calculadora de Kelly', 'Mostra a fração "ótima" e o quanto ela depende de uma estimativa incerta.', kelly],
