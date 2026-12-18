@@ -392,7 +392,62 @@ function funded(el) {
   };
 }
 
+// ---------- 1.5 Pontos em dinheiro ----------
+function contracts(el) {
+  el.innerHTML = `<div class="formgrid"><div><label for="ck">Movimento (pontos)</label><input id="ck" inputmode="decimal" value="10"></div><div><label for="cq">Contratos</label><input id="cq" inputmode="decimal" value="1"></div></div>
+    <div class="tbl" style="margin-top:12px"><table class="data stack"><thead><tr><th>Contrato</th><th>Valor do ponto</th><th>Tick</th><th>Valor do tick</th><th>Resultado do movimento</th></tr></thead><tbody id="cb"></tbody></table></div>
+    <p class="small mute">"10 pontos" valem coisas muito diferentes: no WIN são R$ 2, no NQ são US$ 200. Sempre pense em dinheiro e em ticks do contrato que você opera.</p>`;
+  const upd = () => {
+    const k = TP.parseNum($('#ck', el).value), q = TP.parseNum($('#cq', el).value) || 1;
+    $('#cb', el).innerHTML = TP.CONTRACTS.map(c => `<tr><td><strong>${c.k}</strong> <span class="mute small">${c.n}</span></td><td>${c.cur} ${TP.fmt(c.pv, c.pv < 1 ? 2 : 0)}</td><td>${TP.fmt(c.tick, c.tick < 1 ? 2 : 0)}</td><td>${c.cur} ${TP.fmt(c.tick * c.pv, 2)}</td><td><strong>${isNaN(k) ? '—' : TP.money(k * c.pv * q, c.cur)}</strong>${isNaN(k) ? '' : ` <span class="mute small">(${TP.fmt0(Math.abs(k) / c.tick)} ticks)</span>`}</td></tr>`).join('');
+  };
+  $$('input', el).forEach(i => i.oninput = upd); upd();
+}
+
+// ---------- 1.9 Relógio de sessões ----------
+function sessions(el) {
+  const SPANS = [['Dados econômicos (8:30)', 510, 570, 'n'], ['Abertura: melhor janela', 570, 660, 'a'], ['Meio da manhã', 660, 690, ''], ['Almoço: mercado serrando', 690, 810, 'l'], ['Tarde', 810, 900, ''], ['Fechamento', 900, 960, '']];
+  const etNow = () => { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()); return +p.find(x => x.type === 'hour').value * 60 + +p.find(x => x.type === 'minute').value; };
+  const offset = () => { const d = new Date(), f = tz => { const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).formatToParts(d); return +p.find(x => x.type === 'hour').value; }; return ((f('America/Sao_Paulo') - f('America/New_York')) + 24) % 24; };
+  const hm = m => `${Math.floor(((m % 1440) + 1440) % 1440 / 60)}:${String(((m % 60) + 60) % 60).padStart(2, '0')}`;
+  let timer;
+  const draw = () => {
+    if (!el.isConnected) { clearInterval(timer); return; }
+    let off; try { off = offset(); } catch { off = 1; }
+    let now; try { now = etNow(); } catch { now = -1; }
+    const L = 510, R = 960, pos = m => (m - L) / (R - L) * 100, col = k => k === 'a' ? 'var(--acc)' : k === 'l' ? 'var(--line)' : k === 'n' ? 'var(--mute)' : 'var(--bg)';
+    el.innerHTML = `<p style="margin-top:0">Hoje, Brasília está <strong>${off} hora${off === 1 ? '' : 's'}</strong> à frente de Nova York. A sessão principal (9:30–16:00 ET) vai das <strong>${hm(570 + off * 60)} às ${hm(960 + off * 60)}</strong> no horário de Brasília.</p>
+      <div style="position:relative;height:20px;margin:12px 0 8px;border-radius:6px;overflow:hidden;border:1px solid var(--line)" aria-hidden="true">
+        ${SPANS.map(([n, a, b, k]) => `<div title="${n}" style="position:absolute;top:0;bottom:0;left:${pos(a)}%;width:${pos(b) - pos(a)}%;background:${col(k)};border-left:1px solid var(--line)"></div>`).join('')}
+        ${now >= L && now <= R ? `<div style="position:absolute;top:-2px;bottom:-2px;left:${pos(now)}%;width:3px;background:var(--ink)"></div>` : ''}
+      </div>
+      <div class="tbl"><table class="data"><thead><tr><th></th><th>Nova York (ET)</th><th>Brasília</th></tr></thead><tbody>${SPANS.map(([n, a, b, k]) => `<tr${now >= a && now < b ? ' style="font-weight:700"' : ''}><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${col(k)};border:1px solid var(--line)"></span>${n}</td><td style="white-space:nowrap">${hm(a)}–${hm(b)}</td><td style="white-space:nowrap">${hm(a + off * 60)}–${hm(b + off * 60)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small">${now < 0 ? '' : now >= 570 && now < 960 ? `Agora são ${hm(now)} em Nova York: <strong>mercado aberto</strong>${now < 660 ? ', na janela da abertura.' : now >= 690 && now < 810 ? ', no horário de almoço (cuidado: mercado lateral).' : '.'}` : `Agora são ${hm(now)} em Nova York: fora da sessão principal.`}</p>
+      <p class="small mute">A diferença muda quando os EUA entram ou saem do horário de verão (março e novembro); este relógio usa a data de hoje.</p>`;
+  };
+  draw(); timer = setInterval(draw, 30000);
+}
+
+// ---------- 1.11 Custos comem a vantagem ----------
+function costs(el) {
+  el.innerHTML = `<div class="formgrid"><div><label for="xw">Taxa de acerto (%)</label><input id="xw" inputmode="decimal" value="50"></div><div><label for="xp">Payoff</label><input id="xp" inputmode="decimal" value="1.2"></div><div><label for="xs">Stop (ticks)</label><input id="xs" inputmode="decimal" value="8"></div><div><label for="xq">Contratos MES</label><input id="xq" inputmode="decimal" value="5"></div><div><label for="xc">Comissão ida e volta por contrato (US$)</label><input id="xc" inputmode="decimal" value="1.5"></div><div><label for="xl">Slippage médio (ticks por trade)</label><input id="xl" inputmode="decimal" value="0.5"></div><div><label for="xn">Trades por dia</label><input id="xn" inputmode="decimal" value="10"></div></div><div id="xo" style="margin-top:12px"></div>`;
+  const upd = () => {
+    const g = id => TP.parseNum($('#' + id, el).value), w = g('xw') / 100, p = g('xp'), st = g('xs'), q = g('xq'), cm = g('xc') || 0, sl = g('xl') || 0, n = g('xn');
+    if (!(w > 0 && w < 1 && p > 0 && st > 0 && q > 0 && n > 0)) { $('#xo', el).innerHTML = '<div class="fb no">Preencha valores válidos.</div>'; return; }
+    const risk = st * 1.25 * q, cost = cm * q + sl * 1.25 * q, eG = w * p - (1 - w), eN = eG - cost / risk;
+    const wrBE = (1 + cost / risk) / (p + 1);
+    const day = eN * risk * n, month = day * 20;
+    $('#xo', el).innerHTML = `<div class="stats" style="margin-top:0"><div><b>US$ ${TP.fmt(risk, 2)}</b><span class="mute small">risco por trade</span></div><div><b>US$ ${TP.fmt(cost, 2)}</b><span class="mute small">custo por trade (${TP.pct(cost / risk, 0)} do risco)</span></div><div><b>${eG >= 0 ? '+' : ''}${TP.fmt(eG)}R</b><span class="mute small">expectativa sem custos</span></div><div><b style="color:${eN < 0 ? 'var(--bad)' : 'inherit'}">${eN >= 0 ? '+' : ''}${TP.fmt(eN)}R</b><span class="mute small">expectativa com custos</span></div><div><b>${TP.pct(wrBE, 1)}</b><span class="mute small">acerto mínimo com custos</span></div><div><b style="color:${month < 0 ? 'var(--bad)' : 'inherit'}">US$ ${TP.fmt0(month)}</b><span class="mute small">resultado esperado no mês</span></div></div>
+      <div class="fb ${eN < 0 ? 'no' : 'ok'}">${eN < 0 && eG > 0 ? 'A estratégia é lucrativa no papel e perdedora na vida real: os custos comem toda a vantagem. Stops curtos e muitos trades fazem o custo pesar mais.' : eN < 0 ? 'Sem vantagem mesmo antes dos custos.' : `Os custos levam ${TP.pct(1 - eN / eG, 0)} da sua vantagem. Mensalmente, só de custos: US$ ${TP.fmt0(cost * n * 20)}.`}</div>
+      <p class="small mute">Teste: dobre o stop (e reduza os contratos à metade, mantendo o risco). O custo em R cai porque comissão é por contrato, não por ponto.</p>`;
+  };
+  $$('input', el).forEach(i => i.oninput = upd); upd();
+}
+
 TP.widgets = {
+  '1.5': ['Quanto vale um movimento?', 'Digite um movimento em pontos e veja quanto ele vale em cada contrato.', contracts],
+  '1.9': ['Relógio das sessões', 'Horários de Nova York convertidos para Brasília com a diferença de hoje.', sessions],
+  '1.11': ['Custos comem a vantagem', 'Veja a expectativa antes e depois de comissão e slippage (contrato MES).', costs],
   '3.3': ['Pode operar agora?', 'Situações sorteadas de horário, evento e regra da mesa.', news],
   '3.7': ['Seis meses de conta financiada', 'Monte Carlo dos saques: quanto chega ao seu bolso para cada nível de risco.', funded],
   '2.5': ['Treino: que dia vai ser?', 'Primeira hora de um dia simulado. Decida, depois veja o dia inteiro.', daytype],
