@@ -148,9 +148,10 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     // evento de notícia
     if (D.ev && D.ev.i >= ts) { const xe = XT(D.ev.i); c.fillStyle = 'rgba(255,74,28,.12)'; c.fillRect(xe - cw / 2, T, cw, h - T - B); c.fillStyle = acc; c.textAlign = 'left'; c.fillText('Notícia ' + timeOf(D.ev.i), xe + cw, T + 12); }
     // níveis
+    const labels = [], used = [], spot = y => { let t = y; for (let k = 0; k < 6 && used.some(u => Math.abs(u - t) < 12); k++) t -= 12; used.push(t); return t; };
     const hline = (v, txt, col, dash, from = 0) => {
       if (v > hi || v < lo) { c.fillStyle = col; c.textAlign = 'right'; c.fillText(txt + (v > hi ? ' ↑' : ' ↓'), w - R - 4, v > hi ? T + 12 : h - B - 4); return; }
-      const y = Yp(v); c.strokeStyle = col; c.setLineDash(dash); c.lineWidth = 1.3; c.beginPath(); c.moveTo(from || Lm, y); c.lineTo(w - R, y); c.stroke(); c.setLineDash([]); c.fillStyle = col; c.textAlign = 'right'; c.fillText(txt, w - R - 4, y - 4); };
+      const y = Yp(v); c.strokeStyle = col; c.setLineDash(dash); c.lineWidth = 1.3; c.beginPath(); c.moveTo(from || Lm, y); c.lineTo(w - R, y); c.stroke(); c.setLineDash([]); labels.push([txt, col, spot(y - 4)]); };
     if (S.set.lv) {
       hline(D.pdh, 'PDH ' + TP.fmt(D.pdh), mute, [5, 4]); hline(D.pdl, 'PDL ' + TP.fmt(D.pdl), mute, [5, 4]); hline(D.pdc, 'PDC ' + TP.fmt(D.pdc), mute, [1, 4]);
       if (ind.orh != null) { hline(ind.orh, 'OR máx', ink, [3, 3], x0); hline(ind.orl, 'OR mín', ink, [3, 3], x0); }
@@ -184,6 +185,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       hline(pos.tgt, 'Alvo ' + TP.fmt(pos.tgt), ok, [], xs);
     }
     // preço atual
+    c.font = '12px ' + TP.css('--b'); c.textAlign = 'right'; labels.forEach(([txt, col, y]) => { const tw = c.measureText(txt).width; c.fillStyle = bg; c.globalAlpha = .85; c.fillRect(w - R - 6 - tw, y - 11, tw + 4, 14); c.globalAlpha = 1; c.fillStyle = col; c.fillText(txt, w - R - 4, y); });
     const lp = last().c, yl = Yp(lp); c.fillStyle = ink; c.fillRect(w - R + 1, yl - 9, R - 2, 18); c.fillStyle = bg; c.textAlign = 'left'; c.fillText(TP.fmt(lp, 2), w - R + 6, yl + 4);
     // legenda de hover
     c.textAlign = 'left'; c.fillStyle = mute;
