@@ -85,6 +85,7 @@ TP.views.inicio = { title: 'Início', render(el) {
        ['laboratorio', 'Laboratório de risco', 'Calculadora de posição, visualizador de drawdown e simulador de Monte Carlo.'],
        ['flashcards', 'Flashcards', `${TP.glossary.length} termos do glossário com repetição espaçada.`],
        ['diario', 'Diário de trades', 'Registre suas operações e veja expectativa, profit factor e resultados por setup.'],
+       ['plano', 'Meu plano', 'Monte seu plano de trading com checagem automática e simule-o no Monte Carlo.'],
        ['prova', 'Prova final', '25 questões, 90 minutos, nota mínima de 80%.']]
       .map(([h, t, d]) => `<a class="mod" href="#${h}"><h3>${t}</h3><span class="mute">${d}</span></a>`).join('')}
   </div>
@@ -143,6 +144,7 @@ TP.lessonView = (el, id) => {
   if (l.kind === 'ex' && TP.Q[lv]) extra.push(`<div class="card" style="margin:20px 0"><h3 style="margin-top:0">Versão interativa</h3><p>Estas questões, e outras, com correção automática e explicação: ${TP.Q[lv].length} questões do Nível ${lv}.</p><a class="btn acc" href="#exercicios" data-lv="${lv}">Fazer os exercícios do Nível ${lv}</a></div>`);
   if (/Glossário/.test(l.title)) extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">Decore o glossário com repetição espaçada.</p><a class="btn acc" href="#flashcards">Abrir flashcards</a></div>`);
   if (l.kind === 'exam') extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">Faça a prova cronometrada com correção automática.</p><a class="btn acc" href="#prova">Fazer a prova final</a></div>`);
+  if (/Modelo de plano/.test(l.title) || l.sec === '2.8') extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">Monte o seu plano no app, com checagem automática de coerência.</p><a class="btn acc" href="#plano">Abrir meu plano</a></div>`);
   if (/Modelo de diário/.test(l.title)) extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">O diário já está pronto no app.</p><a class="btn acc" href="#diario">Abrir o diário</a></div>`);
   if (CTA[l.sec] && !TP.widgets?.[l.sec]) extra.push(`<p><a class="btn ghost" href="#${CTA[l.sec][0]}">${CTA[l.sec][1]} →</a></p>`);
   el.innerHTML = `<div class="lesson"><aside class="toc" aria-label="Aulas">${toc(id)}</aside><div>
@@ -158,6 +160,8 @@ TP.lessonView = (el, id) => {
       ${next ? `<a class="btn" href="#${next.id}">Próxima →</a>` : '<span></span>'}
     </div></div></div>`;
   if (l.kind === 'lesson') TP.mountWidget?.($('#wslot', el), l.sec);
+  const ck = TP.store.get('checks', {});
+  $$('article ul.task input', el).forEach((c, k) => { const key = id + ':' + k; if (key in ck) c.checked = ck[key]; c.onchange = () => { ck[key] = c.checked; TP.store.set('checks', ck); }; });
   const quick = $('#quick', el);
   if (quick) qs.forEach(q => quick.appendChild(TP.question(q)));
   $('#tocsel', el).onchange = e => location.hash = e.target.value;

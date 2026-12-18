@@ -2,7 +2,7 @@
 (() => {
 const TP = window.TP, { esc, $ } = TP;
 TP.parseCourse();
-const NAV = [['inicio', 'Início'], ['aulas', 'Aulas'], ['exercicios', 'Exercícios'], ['treino', 'Treino'], ['pregao', 'Pregão simulado'], ['laboratorio', 'Laboratório'], ['flashcards', 'Flashcards'], ['diario', 'Diário'], ['prova', 'Prova final']];
+const NAV = [['inicio', 'Início'], ['aulas', 'Aulas'], ['exercicios', 'Exercícios'], ['treino', 'Treino'], ['pregao', 'Pregão simulado'], ['laboratorio', 'Laboratório'], ['flashcards', 'Flashcards'], ['diario', 'Diário'], ['plano', 'Meu plano'], ['prova', 'Prova final']];
 const nav = $('#nav');
 nav.innerHTML = NAV.map(([k, t]) => `<a href="#${k}" data-k="${k}">${t}</a>`).join('');
 TP.renderXP = () => { const r = TP.rank(TP.prog.xp); $('#xp').innerHTML = `${TP.fmt0(TP.prog.xp)} XP <small>${esc(r.name)}</small>`; };

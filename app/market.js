@@ -65,7 +65,7 @@ const newAcct = key => { const p = PRESETS[key]; return { key, ...p, bal: p.star
 const newSeed = () => (Math.random() * 2 ** 31) | 0;
 const fresh = () => ({ acct: newAcct('eod50'), day: { seed: newSeed(), idx: 1, pos: null, trades: [], dayStart: 50000, locked: false, guess: null, done: false, newsHit: false },
   stats: { attempts: 1, passes: 0, fails: 0, days: 0, guesses: 0, guessOk: 0, trades: 0, rsum: 0 },
-  set: { risk: 150, stop: 4, rr: 2, speed: 600, vwap: true, ema: true, lv: true, toJournal: true } });
+  set: { risk: 150, stop: 4, rr: 2, speed: 600, vwap: true, ema: true, lv: true, toJournal: true, coach: true } });
 
 TP.views.pregao = { title: 'Pregão simulado', render(el) {
   let S = TP.store.get('sim', null);
@@ -201,7 +201,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     const p = Y().pos; if (!p) return;
     const gross = (px - p.entry) * p.dir * p.qty * PV, fee = COMM * p.qty, pnl = gross - fee, risk = Math.abs(p.entry - p.stop0) * p.qty * PV;
     A().bal += pnl; const r = risk ? pnl / risk : 0;
-    const t = { i0: p.i0, i1: Y().idx - 1, dir: p.dir, qty: p.qty, entry: p.entry, stop: p.stop0, exit: px, pnl, r, why };
+    const t = { i0: p.i0, i1: Y().idx - 1, dir: p.dir, qty: p.qty, entry: p.entry, stop: p.stop0, exit: px, pnl, r, why, setup: p.setup, plan: p.plan };
     Y().trades.push(t); Y().pos = null;
     S.stats.trades++; S.stats.rsum += r;
     log(`${timeOf(t.i1)} · ${why}: ${p.dir > 0 ? 'compra' : 'venda'} ${p.qty} MES ${TP.fmt(p.entry)} → ${TP.fmt(px)} = ${TP.money(pnl)} (${r >= 0 ? '+' : ''}${TP.fmt(r)}R)`);
@@ -269,6 +269,49 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
   const nextDay = () => { stop(); S.day = { seed: newSeed(), idx: 1, pos: null, trades: [], dayStart: A().bal, locked: false, guess: null, done: false, newsHit: false, log: [] }; D = genPair(S.day.seed); processCandle(0); save(); render(); };
   const newEval = key => { stop(); S.acct = newAcct(key || A().key); S.stats.attempts++; S.day = { seed: newSeed(), idx: 1, pos: null, trades: [], dayStart: S.acct.bal, locked: false, guess: null, done: false, newsHit: false, log: [] }; D = genPair(S.day.seed); processCandle(0); save(); render(); };
 
+  // ---------- modo treinador: aponta setups do curso no candle atual ----------
+  const hint = () => {
+    const n = Y().idx, t = D.today, k = t[n - 1], ind = indic(), vw = ind.vw, em = ind.em; if (n < 4) return '';
+    const out = [];
+    if (n >= 7) {
+      const above = t.slice(n - 7, n - 1).every((c, i) => c.c > vw[n - 7 + i]), below = t.slice(n - 7, n - 1).every((c, i) => c.c < vw[n - 7 + i]);
+      const rising = vw[n - 1] > vw[n - 7], falling = vw[n - 1] < vw[n - 7], zoneL = Math.min(vw[n - 1], em[n - 1]), zoneH = Math.max(vw[n - 1], em[n - 1]);
+      if (above && rising && k.l <= zoneH + .5 && k.c > zoneH && k.c > k.o) out.push(['Setup 1 · pullback de compra', `Tendência de alta acima da VWAP e o candle recuou até a zona VWAP/EMA 20 e fechou acima. Gatilho: compra acima de ${TP.fmt(k.h + .25)}; stop abaixo de ${TP.fmt(k.l - .5)}.`]);
+      if (below && falling && k.h >= zoneL - .5 && k.c < zoneL && k.c < k.o) out.push(['Setup 1 · pullback de venda', `Tendência de baixa abaixo da VWAP e o candle subiu até a zona VWAP/EMA 20 e fechou abaixo. Gatilho: venda abaixo de ${TP.fmt(k.l - .25)}; stop acima de ${TP.fmt(k.h + .5)}.`]);
+    }
+    if (ind.orh != null && n >= 4 && n <= 30) {
+      const prevMax = Math.max(...t.slice(3, n - 1).map(c => c.c), -Infinity), prevMin = Math.min(...t.slice(3, n - 1).map(c => c.c), Infinity);
+      if (k.c > ind.orh && prevMax <= ind.orh) out.push(['Setup 2 · rompimento do OR para cima', `Primeiro fechamento acima da máxima do opening range (${TP.fmt(ind.orh)}). Stop no meio do OR: ${TP.fmt(snap((ind.orh + ind.orl) / 2))}. Altura do OR: ${TP.fmt(ind.orh - ind.orl)} pts.`]);
+      if (k.c < ind.orl && prevMin >= ind.orl) out.push(['Setup 2 · rompimento do OR para baixo', `Primeiro fechamento abaixo da mínima do opening range (${TP.fmt(ind.orl)}). Stop no meio do OR: ${TP.fmt(snap((ind.orh + ind.orl) / 2))}.`]);
+    }
+    if (k.h > D.pdh && k.c < D.pdh) out.push(['Setup 4 · falso rompimento do PDH', `O preço passou da máxima de ontem (${TP.fmt(D.pdh)}) e fechou de volta abaixo. Gatilho: venda abaixo de ${TP.fmt(k.l - .25)}; stop acima de ${TP.fmt(k.h + .25)}; alvo 1 na VWAP (${TP.fmt(vw[n - 1])}).`]);
+    if (k.l < D.pdl && k.c > D.pdl) out.push(['Setup 4 · falso rompimento do PDL', `O preço perdeu a mínima de ontem (${TP.fmt(D.pdl)}) e fechou de volta acima. Gatilho: compra acima de ${TP.fmt(k.h + .25)}; stop abaixo de ${TP.fmt(k.l - .25)}; alvo 1 na VWAP (${TP.fmt(vw[n - 1])}).`]);
+    if (n - 1 >= 24 && n - 1 < 48 && out.length) out.push(['Cuidado', 'Horário de almoço: sinais costumam falhar mais. O plano do curso evita esta janela.']);
+    if (D.ev && D.ev.i - (n - 1) > 0 && D.ev.i - (n - 1) <= 2) out.push(['Notícia chegando', `${D.ev.name} às ${timeOf(D.ev.i)}. Não abra posição agora; se estiver posicionado, zere antes.`]);
+    return out.map(([h, d]) => `<div class="pos" style="border-left:4px solid var(--ok)"><strong>${h}</strong><br>${d}</div>`).join('');
+  };
+
+  // ---------- treinador: análise do dia ----------
+  const coach = y => {
+    const T = y.trades, notes = [], good = [];
+    if (!T.length) return `<p class="small">${y.real === 'rot' ? 'Dia de rotação sem operar: às vezes não operar é a melhor decisão.' : 'Nenhuma operação. Num dia de tendência, procure pullbacks a favor do movimento (aula 2.6).'}</p>`;
+    const lunch = T.filter(t => t.i0 >= 24 && t.i0 < 48).length;
+    if (lunch) notes.push(`${lunch} entrada(s) no horário do almoço (11:30–13:30), quando o mercado costuma serrar.`);
+    if (y.real !== 'rot') { const against = T.filter(t => (y.real === 'up' ? -1 : 1) === t.dir).length; if (against) notes.push(`${against} operação(ões) contra a tendência do dia. Em dia de tendência, opere a favor.`); else good.push('Todas as operações foram a favor da tendência do dia.'); }
+    let rev = 0; for (let i = 1; i < T.length; i++) if (T[i - 1].pnl < 0 && T[i].i0 - T[i - 1].i1 <= 1) rev++;
+    if (rev) notes.push(`${rev} entrada(s) logo depois de um stop (até 5 min). Cuidado com revenge trading.`);
+    if (T.length > 4) notes.push(`${T.length} operações no dia: provável overtrading. O plano do curso sugere no máximo 3 a 4.`);
+    const imp = T.filter(t => t.plan === 'Não' || t.setup === 'Sem setup (impulso)').length;
+    if (imp) notes.push(`${imp} operação(ões) marcadas fora do plano ou sem setup.`);
+    if (y.newsHit) notes.push('Você estava posicionado durante a notícia.');
+    const quick = T.filter(t => t.pnl > 0 && t.why === 'Zerado manualmente' && t.r < 0.8).length;
+    if (quick) notes.push(`${quick} ganho(s) realizado(s) manualmente antes de 0,8R: cuidado com o medo de deixar o trade trabalhar.`);
+    const losses = T.filter(t => t.r < -1.3).length;
+    if (losses) notes.push(`${losses} perda(s) maiores que 1,3R por slippage: stops em movimentos rápidos custam mais que o planejado.`);
+    if (!notes.length) good.push('Nenhum erro clássico detectado. Agora confira se cada entrada tinha contexto, nível e gatilho.');
+    return `<div style="margin:10px 0">${good.map(g => `<div class="fb ok" style="margin:6px 0">${esc(g)}</div>`).join('')}${notes.map(n => `<div class="fb no" style="margin:6px 0">${esc(n)}</div>`).join('')}</div>`;
+  };
+
   // ---------- painel ----------
   const render = () => {
     const a = A(), y = Y(), lp = last().c, ur = unreal(lp), eq = a.bal + ur, dayP = eq - y.dayStart, prog = Math.max(0, Math.min(1, (a.bal - a.start) / a.meta));
@@ -285,6 +328,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       <div><div class="row small" style="justify-content:space-between"><span>Meta ${TP.fmt0(a.meta)}</span><span>${TP.fmt0(a.bal - a.start)} (${Math.round(prog * 100)}%)</span></div><div class="pbar"><span style="width:${prog * 100}%"></span></div>
       <p class="small mute" style="margin:6px 0 0">Dia ${a.days + 1} da avaliação · ${timeOf(y.idx - 1)} NY${a.daily ? ' · limite diário ' + TP.fmt0(a.daily) : ''}${a.viol ? ' · <span style="color:var(--bad)">' + a.viol + ' violação(ões) de notícia</span>' : ''}</p></div>
       ${D.ev ? `<div class="pos"><strong>Calendário:</strong> ${esc(D.ev.name)} às ${timeOf(D.ev.i)} ET. Não esteja posicionado nesse candle.</div>` : '<div class="pos"><strong>Calendário:</strong> sem notícias de alto impacto durante o pregão.</div>'}
+      ${S.set.coach && !y.done && a.status === 'live' ? hint() : ''}
       ${y.idx >= 13 && !y.guess && !y.done ? `<div class="pos" style="border:2px solid var(--acc)"><strong>São 10:30. Que tipo de dia parece ser?</strong><div class="grid" style="margin-top:8px;gap:6px">${Object.entries(TYPES).map(([k, t]) => `<button class="btn ghost sm" data-g="${k}">${t}</button>`).join('')}</div></div>` : ''}
       ${p ? `<div class="pos"><strong>${p.dir > 0 ? 'Comprado' : 'Vendido'} ${p.qty} MES @ ${TP.fmt(p.entry)}</strong><br>Stop ${TP.fmt(p.stop)} · Alvo ${TP.fmt(p.tgt)}<br>Resultado aberto: <strong style="color:${ur < 0 ? 'var(--bad)' : 'var(--ok)'}">${TP.money(ur)}</strong> (${TP.fmt(ur / (Math.abs(p.entry - p.stop0) * p.qty * PV))}R)
           <div class="row" style="margin-top:8px"><button class="btn sm" id="flat">Zerar (Z)</button><button class="btn ghost sm" id="be">Stop no zero</button></div></div>`
@@ -299,6 +343,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
           <div class="big2"><button class="btn buy" id="buy">Comprar (B)</button><button class="btn sell" id="sell">Vender (S)</button></div>`}
       <div class="row small mute" style="justify-content:space-between"><span>Tentativas ${S.stats.attempts} · aprovações ${S.stats.passes}</span><span>Dias ${S.stats.days} · leitura do dia ${S.stats.guesses ? Math.round(S.stats.guessOk / S.stats.guesses * 100) + '%' : '—'}</span></div>
       <div class="log" aria-live="polite">${(y.log || []).map(m => `<div>${esc(m)}</div>`).join('') || '<div class="mute">O registro das operações aparece aqui.</div>'}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="coach" style="width:auto;min-height:0" ${S.set.coach ? 'checked' : ''}> Modo treinador: apontar setups do curso (só para aprender, não é sinal)</label>
       <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="tojr" style="width:auto;min-height:0" ${S.set.toJournal ? 'checked' : ''}> Registrar trades no diário</label>
       <button class="btn ghost sm" id="reset">Reiniciar esta avaliação</button>`;
     const bind = (id, f) => { const b = $('#' + id, panel); if (b) b.onclick = f; };
@@ -306,6 +351,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     bind('reset', e => { const b = e.target; if (b.dataset.c) newEval(); else { b.dataset.c = 1; b.textContent = 'Clique de novo para confirmar (conta volta ao início)'; } });
     $('#preset', panel).onchange = e => newEval(e.target.value);
     $('#tojr', panel).onchange = e => { S.set.toJournal = e.target.checked; save(); };
+    $('#coach', panel).onchange = e => { S.set.coach = e.target.checked; save(); render(); };
     [['t-risk', 'risk'], ['t-stop', 'stop'], ['t-rr', 'rr']].forEach(([id, k]) => { const i = $('#' + id, panel); if (i) i.onchange = () => { const v = TP.parseNum(i.value); if (v > 0) { S.set[k] = k === 'stop' ? snap(v) || TICK : v; save(); render(); } }; });
     $$('[data-g]', panel).forEach(b => b.onclick = () => { y.guess = b.dataset.g; log(`Sua leitura às 10:30: ${TYPES[y.guess]}`); save(); render(); });
     // fim do dia
@@ -315,7 +361,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       de.innerHTML = `<div class="card"><h3 style="margin-top:0">Fim do pregão</h3>
         <p>O dia foi de <strong>${TYPES[y.real]}</strong>${y.guess ? ` — sua leitura às 10:30: ${TYPES[y.guess]} ${y.guess === y.real ? '<strong style="color:var(--ok)">(acertou, +15 XP)</strong>' : '<strong style="color:var(--bad)">(errou)</strong>'}` : ' — você não respondeu à leitura do dia'}.</p>
         <p>${y.trades.length} operação(ões) · ${TP.money(pnl)} · ${rs >= 0 ? '+' : ''}${TP.fmt(rs)}R${y.locked ? ' · dia travado pelo limite diário' : ''}${y.newsHit ? ' · violou a regra de notícia' : ''}</p>
-        <p class="small mute">Pergunte-se: os trades seguiram um setup? O stop estava num lugar lógico? Você operou a favor do tipo de dia?</p>
+        ${coach(y)}
         ${A().status === 'live' ? '<button class="btn acc" id="nextday">Próximo dia →</button>' : '<button class="btn acc" id="neweval2">Nova avaliação</button>'}</div>`;
       const nd = $('#nextday', de); if (nd) nd.onclick = nextDay; const ne = $('#neweval2', de); if (ne) ne.onclick = () => newEval();
     } else de.innerHTML = `<div class="row"><button class="btn ghost sm" id="eod">Avançar até o fim do dia</button></div>`;
