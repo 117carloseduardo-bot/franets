@@ -193,6 +193,7 @@ function exp(el) {
 }
 
 // ---------- Monte Carlo ----------
+TP.lab = { pos: el => pos(el), dd: el => dd(el), exp: el => exp(el), mc: el => mc(el) };
 TP.simOne = (o, rng = Math.random, path = null) => {
   let bal = 0, peak = 0, floor = -o.dd, trades = 0;
   for (let day = 1; day <= o.days; day++) {

@@ -12,6 +12,35 @@ const levelStats = lv => {
 TP.levelStats = levelStats;
 const nextLesson = () => TP.lessons.find(l => (l.kind === 'lesson') && !TP.prog.read[l.id] && l.part >= 1 && l.part <= 3) || TP.lessons.find(l => !TP.prog.read[l.id]);
 
+// ---------------- MISSÕES E CONQUISTAS ----------------
+const missions = () => {
+  const d = TP.prog.day && TP.prog.day.d === TP.today() ? TP.prog.day : {}, qd = d.quest || 0;
+  const M = [['Estudar 1 aula', d.aulas || 0, 1, '#aulas'], ['Acertar 10 cálculos no treino', d.calc || 0, 10, '#treino'], ['Revisar 15 flashcards', d.cards || 0, 15, '#flashcards'], ['Operar 1 dia no pregão simulado', d.sim || 0, 1, '#pregao'], ['Acertar 5 questões', qd, 5, '#exercicios']];
+  const done = M.filter(m => m[1] >= m[2]).length;
+  return `<h2>Missões de hoje <span class="mute" style="font-size:20px">${done} de ${M.length}</span></h2>
+  <div class="bars card">${M.map(([t, v, g, h]) => `<div class="r" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 64px"><a href="${h}" style="color:var(--ink);font-weight:600">${v >= g ? '✓ ' : ''}${t}</a><div class="t"><span class="${v >= g ? '' : 'a'}" style="width:${Math.min(100, v / g * 100)}%"></span></div><span>${Math.min(v, g)}/${g}</span></div>`).join('')}</div>`;
+};
+const badges = lv => {
+  const p = TP.prog, sim = TP.store.get('sim', null), cards = TP.store.get('cards', {}), jn = TP.store.get('journal', []).length;
+  const B = [
+    ['Primeiro passo', 'Estudar a primeira aula', Object.keys(p.read).length >= 1],
+    ['Fundamentos', 'Nível 1 com 85% ou mais', lv[0].pct >= .85],
+    ['Intermediário', 'Nível 2 com 80% ou mais', lv[1].pct >= .8],
+    ['Avançado', 'Nível 3 com 80% ou mais', lv[2].pct >= .8],
+    ['Calculadora humana', '100 cálculos certos no treino', p.drillsOk >= 100],
+    ['Sequência de ferro', '15 acertos seguidos no treino', TP.store.get('drillBest', 0) >= 15],
+    ['Vocabulário', '30 flashcards na caixa 4 ou mais', Object.values(cards).filter(b => b >= 4).length >= 30],
+    ['Diário em dia', '20 operações no diário', jn >= 20],
+    ['Leitor de mercado', 'Acertar 10 leituras do tipo de dia', (sim?.stats?.guessOk || 0) >= 10],
+    ['Aprovado no simulador', 'Passar numa avaliação do pregão simulado', (sim?.stats?.passes || 0) >= 1],
+    ['Consistente', 'Passar em 2 avaliações simuladas', (sim?.stats?.passes || 0) >= 2],
+    ['Pronto para a mesa', 'Nota de 80% ou mais na prova final', (p.exam?.best || 0) >= 80]
+  ];
+  const got = B.filter(b => b[2]).length;
+  return `<h2>Conquistas <span class="mute" style="font-size:20px">${got} de ${B.length}</span></h2>
+  <div class="grid g4">${B.map(([t, d, ok]) => `<div class="card" style="${ok ? 'background:var(--acc);color:var(--on-acc)' : ''}"><strong style="font-family:var(--h);font-size:21px;display:block;line-height:1.1">${t}</strong><span class="small" style="${ok ? '' : 'color:var(--mute)'}">${ok ? 'Conquistado · ' : ''}${d}</span></div>`).join('')}</div>`;
+};
+
 // ---------------- INÍCIO ----------------
 TP.views.inicio = { title: 'Início', render(el) {
   const p = TP.prog, rk = TP.rank(p.xp), nx = nextLesson();
@@ -46,6 +75,7 @@ TP.views.inicio = { title: 'Início', render(el) {
     <div><b>${TP.fmt0(p.drillsOk)}</b><span class="mute small">cálculos certos no treino</span></div>
     <div><b>${ex ? ex.best + '%' : '—'}</b><span class="mute small">melhor nota na prova</span></div>
   </div>
+  ${missions()}
   <h2>O que você pode fazer aqui</h2>
   <div class="mods">
     ${[['aulas', 'Aulas', 'O curso inteiro em 3 níveis, com teste rápido no fim de cada aula.'],
@@ -58,6 +88,7 @@ TP.views.inicio = { title: 'Início', render(el) {
        ['prova', 'Prova final', '25 questões, 90 minutos, nota mínima de 80%.']]
       .map(([h, t, d]) => `<a class="mod" href="#${h}"><h3>${t}</h3><span class="mute">${d}</span></a>`).join('')}
   </div>
+  ${badges(lv)}
   <h2>Como progredir</h2>
   <div class="bars card">
     ${[['Nível 1 → 2', 'Acertar 85% do Nível 1 e fazer 20 operações registradas no simulador'],
@@ -113,11 +144,12 @@ TP.lessonView = (el, id) => {
   if (/Glossário/.test(l.title)) extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">Decore o glossário com repetição espaçada.</p><a class="btn acc" href="#flashcards">Abrir flashcards</a></div>`);
   if (l.kind === 'exam') extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">Faça a prova cronometrada com correção automática.</p><a class="btn acc" href="#prova">Fazer a prova final</a></div>`);
   if (/Modelo de diário/.test(l.title)) extra.push(`<div class="card" style="margin:20px 0"><p style="margin-top:0">O diário já está pronto no app.</p><a class="btn acc" href="#diario">Abrir o diário</a></div>`);
-  if (CTA[l.sec]) extra.push(`<p><a class="btn ghost" href="#${CTA[l.sec][0]}">${CTA[l.sec][1]} →</a></p>`);
+  if (CTA[l.sec] && !TP.widgets?.[l.sec]) extra.push(`<p><a class="btn ghost" href="#${CTA[l.sec][0]}">${CTA[l.sec][1]} →</a></p>`);
   el.innerHTML = `<div class="lesson"><aside class="toc" aria-label="Aulas">${toc(id)}</aside><div>
     ${tocSelect(id)}
     <p class="small mute" style="margin:18px 0 0;font-weight:600">${esc(part.name)}</p>
     <article class="md">${body}${extra.join('')}
+      <div id="wslot"></div>
       ${qs.length ? `<h3>Teste rápido</h3><div id="quick"></div>` : ''}
     </article>
     <div class="lnav">
@@ -125,6 +157,7 @@ TP.lessonView = (el, id) => {
       <button class="btn ${TP.prog.read[id] ? 'ghost' : 'acc'}" id="mark">${TP.prog.read[id] ? 'Estudada ✓ (desmarcar)' : 'Marcar como estudada'}</button>
       ${next ? `<a class="btn" href="#${next.id}">Próxima →</a>` : '<span></span>'}
     </div></div></div>`;
+  if (l.kind === 'lesson') TP.mountWidget?.($('#wslot', el), l.sec);
   const quick = $('#quick', el);
   if (quick) qs.forEach(q => quick.appendChild(TP.question(q)));
   $('#tocsel', el).onchange = e => location.hash = e.target.value;
@@ -132,7 +165,7 @@ TP.lessonView = (el, id) => {
   const rb = $('#revb', el); if (rb) rb.onclick = () => { $('#rev', el).hidden = true; $('#gab', el).hidden = false; };
   $('#mark', el).onclick = () => {
     if (TP.prog.read[id]) { delete TP.prog.read[id]; TP.save(); }
-    else { TP.prog.read[id] = 1; TP.addXP(20); TP.toast('+20 XP · aula estudada'); if (next) { location.hash = next.id; return; } }
+    else { TP.prog.read[id] = 1; TP.addXP(20); TP.bump('aulas'); TP.toast('+20 XP · aula estudada'); if (next) { location.hash = next.id; return; } }
     TP.lessonView(el, id);
   };
 };
@@ -141,21 +174,24 @@ TP.lessonView = (el, id) => {
 TP.views.exercicios = { title: 'Exercícios', render(el) {
   let lv = TP.store.get('exlv', 1), filt = TP.store.get('exfilt', 'all');
   const draw = () => {
-    const qs = TP.Q[lv], ok = qs.filter(q => TP.prog.qa[q.id] === 1).length, bad = qs.filter(q => TP.prog.qa[q.id] === 0).length;
-    const list = qs.filter(q => filt === 'all' || (filt === 'todo' ? TP.prog.qa[q.id] !== 1 : TP.prog.qa[q.id] === 0));
+    const rev = lv === 'rev';
+    const qs = rev ? TP.Qall : TP.Q[lv], ok = qs.filter(q => TP.prog.qa[q.id] === 1).length, bad = qs.filter(q => TP.prog.qa[q.id] === 0).length;
+    const list = rev ? [...TP.shuffle(qs.filter(q => TP.prog.qa[q.id] === 0)), ...TP.shuffle(qs.filter(q => TP.prog.qa[q.id] == null))].slice(0, 12)
+      : qs.filter(q => filt === 'all' || (filt === 'todo' ? TP.prog.qa[q.id] !== 1 : TP.prog.qa[q.id] === 0));
     el.innerHTML = `<h1 style="margin-top:28px">Exercícios</h1>
       <p class="mute">Questões de cálculo aceitam números como <code>1.300</code>, <code>1300</code> ou <code>65,5</code>. Negativos com sinal de menos.</p>
-      <div class="tabs" role="group" aria-label="Nível">${[1, 2, 3].map(n => `<button aria-pressed="${n === lv}" data-lv="${n}">Nível ${n}</button>`).join('')}</div>
+      <div class="tabs" role="group" aria-label="Nível">${[1, 2, 3].map(n => `<button aria-pressed="${n === lv}" data-lv="${n}">Nível ${n}</button>`).join('')}<button aria-pressed="${rev}" data-lv="rev">Revisão inteligente</button></div>
+      ${rev ? '<p class="card" style="margin:0 0 12px">12 questões dos três níveis: primeiro as que você errou, depois as que ainda não fez. Volte aqui todo dia.</p>' : ''}
       <div class="grid g3" style="align-items:end">
-        <div><div class="score">${ok}<span style="font-size:28px">/${qs.length}</span></div><span class="mute small">certas no Nível ${lv} · meta ${lv === 1 ? '85' : '80'}%</span>
+        <div><div class="score">${ok}<span style="font-size:28px">/${qs.length}</span></div><span class="mute small">${rev ? 'certas no total' : `certas no Nível ${lv} · meta ${lv === 1 ? '85' : '80'}%`}</span>
         <div class="pbar" style="margin-top:8px"><span style="width:${ok / qs.length * 100}%"></span></div></div>
-        <div class="tabs" role="group" aria-label="Filtro">${[['all', 'Todas'], ['todo', 'Ainda não acertei'], ['wrong', `Errei (${bad})`]].map(([k, t]) => `<button aria-pressed="${k === filt}" data-f="${k}">${t}</button>`).join('')}</div>
+        <div class="tabs" role="group" aria-label="Filtro" ${rev ? 'hidden' : ''}>${[['all', 'Todas'], ['todo', 'Ainda não acertei'], ['wrong', `Errei (${bad})`]].map(([k, t]) => `<button aria-pressed="${k === filt}" data-f="${k}">${t}</button>`).join('')}</div>
       </div>
       <div id="qs"></div>${list.length ? '' : '<p class="card">Nada aqui. Escolha outro filtro.</p>'}
       <p><button class="btn ghost" id="mix">Embaralhar a ordem</button></p>`;
     const box = $('#qs', el);
-    list.forEach(q => box.appendChild(TP.question(q, { onAnswer: () => { const o = TP.Q[lv].filter(x => TP.prog.qa[x.id] === 1).length; $('.score', el).firstChild.textContent = o; } })));
-    $$('[data-lv]', el).forEach(b => b.onclick = () => { lv = +b.dataset.lv; TP.store.set('exlv', lv); draw(); });
+    list.forEach(q => box.appendChild(TP.question(q, { onAnswer: () => { const o = qs.filter(x => TP.prog.qa[x.id] === 1).length; $('.score', el).firstChild.textContent = o; } })));
+    $$('[data-lv]', el).forEach(b => b.onclick = () => { lv = b.dataset.lv === 'rev' ? 'rev' : +b.dataset.lv; TP.store.set('exlv', lv); draw(); });
     $$('[data-f]', el).forEach(b => b.onclick = () => { filt = b.dataset.f; TP.store.set('exfilt', filt); draw(); });
     $('#mix', el).onclick = () => { box.innerHTML = ''; TP.shuffle(list).forEach(q => box.appendChild(TP.question(q))); };
   };
@@ -184,12 +220,12 @@ TP.views.treino = { title: 'Treino rápido', render(el) {
     const qe = TP.question(q, { label: TP.drills[k].name, onAnswer: ok => {
       delete TP.prog.qa[q.id]; // treino não entra no histórico das questões fixas
       ses.n++; TP.prog.drills++;
-      if (ok) { ses.ok++; ses.seq++; TP.prog.drillsOk++; TP.addXP(3); } else ses.seq = 0;
+      if (ok) { ses.ok++; ses.seq++; TP.prog.drillsOk++; TP.addXP(3); TP.bump('calc'); } else ses.seq = 0;
       if (ses.seq > ses.best) { ses.best = ses.seq; TP.store.set('drillBest', ses.best); }
       TP.save();
       $('#s-ok', el).textContent = ses.ok; $('#s-n', el).textContent = ses.n; $('#s-seq', el).textContent = ses.seq; $('#s-best', el).textContent = ses.best;
       const nb = document.createElement('button'); nb.className = 'btn acc'; nb.style.marginTop = '12px'; nb.textContent = 'Próximo exercício'; nb.onclick = next;
-      qe.appendChild(nb); nb.focus();
+      qe.appendChild(nb); setTimeout(() => nb.focus({ preventScroll: true }), 50);
     } });
     box.appendChild(qe);
     const inp = $('input', qe); if (inp) inp.focus({ preventScroll: true });
@@ -222,7 +258,7 @@ TP.views.flashcards = { title: 'Flashcards', render(el) {
       <p class="small mute">Caixa atual deste cartão: ${box(cur.t)} de 5.</p>`;
     $('#card', el).onclick = () => { flipped = !flipped; draw(); };
     $('#inv', el).onchange = e => { inv = e.target.checked; TP.store.set('cardsInv', inv); flipped = false; draw(); };
-    const ans = ok => { boxes[cur.t] = ok ? Math.min(5, box(cur.t) + 1) : 1; TP.store.set('cards', boxes); if (ok) TP.addXP(2); cur = pickCard(); flipped = false; draw(); };
+    const ans = ok => { boxes[cur.t] = ok ? Math.min(5, box(cur.t) + 1) : 1; TP.store.set('cards', boxes); if (ok) TP.addXP(2); TP.bump('cards'); cur = pickCard(); flipped = false; draw(); };
     $('#no', el).onclick = () => ans(false); $('#yes', el).onclick = () => ans(true);
   };
   if (!TP.glossary.length) { el.innerHTML = '<p>Glossário não encontrado.</p>'; return; }

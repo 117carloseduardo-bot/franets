@@ -235,7 +235,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       if (a.type === 'eod' && a.bal > a.peakClose) { a.peakClose = a.bal; a.floor = Math.max(a.floor, Math.min(a.peakClose - a.dd, a.start)); }
       if (a.type === 'intra') a.peakEq = Math.max(a.peakEq, a.bal);
     }
-    a.days++; S.stats.days++;
+    a.days++; S.stats.days++; TP.bump('sim');
     const real = realizedType(D);
     if (y.guess) { S.stats.guesses++; if (y.guess === real) { S.stats.guessOk++; TP.addXP(15); } }
     y.real = real; TP.save(); save(); render();

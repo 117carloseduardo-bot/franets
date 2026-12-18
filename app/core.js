@@ -54,6 +54,8 @@ TP.addXP = n => {
   }
   TP.save();
 };
+// Contadores do dia para as missões diárias.
+TP.bump = k => { const t = TP.today(), d = TP.prog.day && TP.prog.day.d === t ? TP.prog.day : (TP.prog.day = { d: t }); d[k] = (d[k] || 0) + 1; TP.save(); };
 TP.rank = xp => {
   const r = [[0, 'Aprendiz'], [300, 'Estagiário de mesa'], [900, 'Trader de simulador'], [2000, 'Candidato à avaliação'], [3800, 'Trader aprovado'], [6500, 'Trader financiado'], [10000, 'Gestor de risco']];
   let cur = r[0], next = null;
@@ -169,7 +171,7 @@ TP.question = (q, opts = {}) => {
     if (done) return; done = true;
     const first = TP.prog.qa[q.id] == null;
     TP.prog.qa[q.id] = ok ? 1 : 0;
-    if (ok) TP.addXP(first ? 10 : 2); else TP.save();
+    if (ok) { TP.addXP(first ? 10 : 2); if (!String(q.id).startsWith('drill-')) TP.bump('quest'); } else TP.save();
     fbw.innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}"><strong>${ok ? 'Correto.' : 'Não foi dessa vez.'}</strong> ${extra}${q.e ? '\n' + TP.esc(q.e) : ''}</div>`;
     opts.onAnswer?.(ok, q);
   };
@@ -195,7 +197,7 @@ TP.question = (q, opts = {}) => {
       finish(ok, ok ? '' : 'Resposta: ' + TP.fmtAns(q) + '.');
     };
     ans.querySelector('button').onclick = go;
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
   }
   return el;
 };
