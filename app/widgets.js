@@ -498,7 +498,84 @@ function setupCheck(el) {
   draw();
 }
 
+// ---------- 2.11 Um dia de avaliação sob pressão (decisões) ----------
+function pressure(el) {
+  // cada situação: texto, opções [texto, disciplina (+1 bom, -1 ruim), efeito em US$ (função), explicação]
+  const R = 200, rnd = (p, w, l) => Math.random() < p ? w : l;
+  const POOL = [
+    ['9:42. Seu primeiro trade (setup 1, dentro do plano) deu stop: −US$ 200. Logo depois, o preço volta e sobe forte sem você.', [
+      ['Entro comprado agora, a mercado, para não perder o movimento.', -1, () => rnd(.35, 300, -320), 'FOMO depois de um stop: entrada atrasada, sem gatilho, stop maior. Mesmo quando dá certo, reforça um hábito que quebra contas.'],
+      ['Faço a pausa de 5 a 10 minutos e espero o próximo setup.', 1, () => 0, 'Correto. O stop fazia parte do plano; o movimento que você perdeu não é prejuízo.'],
+      ['Dobro a mão no próximo sinal para recuperar.', -1, () => rnd(.45, 800, -400), 'Revenge com mais contratos. Na média, aumenta o risco exatamente quando você está menos lúcido.']]],
+    ['10:05. Setup 2 perfeito, mas você está com medo depois do último stop.', [
+      ['Pulo o trade. Melhor não arriscar.', -1, () => 0, 'Hesitação. Pular setups válidos destrói a amostra: sua expectativa depende de pegar todos os sinais, inclusive os que dão certo depois de perdas.'],
+      ['Entro com o tamanho normal e a ordem já com stop e alvo (bracket).', 1, () => rnd(.45, 2 * R, -R), 'Correto: executar o plano é o trabalho. O resultado de um trade é ruído.'],
+      ['Entro com metade do tamanho, já que o medo está alto.', 0, () => rnd(.45, R, -R / 2), 'Aceitável se estiver no seu plano (modo defesa). Fora do plano, é improviso.']]],
+    ['10:40. Você está +US$ 450 no trade, o alvo está a 2 pontos. O preço para e "parece" que vai voltar.', [
+      ['Saio agora, melhor garantir.', -1, () => 450, 'Sair cedo sem regra corta seus ganhos e derruba o payoff, que é o que paga as perdas.'],
+      ['Deixo o bracket trabalhar: alvo ou stop.', 1, () => rnd(.6, 600, 0), 'Correto. Se quiser gerir a posição, defina a regra antes (parcial, stop no zero), não no meio do trade.'],
+      ['Movo o stop para o zero, como diz meu plano depois de +1R.', 1, () => rnd(.6, 600, 0), 'Correto, desde que esteja escrito no plano.']]],
+    ['12:10. Mercado de almoço, parado. Você está entediado e no zero a zero do dia.', [
+      ['Faço uns scalps para passar o tempo.', -1, () => rnd(.4, 150, -250), 'Overtrading no pior horário: mercado serrando, custos altos, nenhuma vantagem.'],
+      ['Fecho a plataforma e volto às 13:30, se o plano permitir.', 1, () => 0, 'Correto. Não operar também é uma decisão de trading.'],
+      ['Coloco ordens limitadas aleatórias nos extremos do range.', -1, () => rnd(.5, 200, -300), 'Sem setup e sem contexto. É jogo, não plano.']]],
+    ['13:55. FOMC às 14:00. Você está posicionado com +US$ 120.', [
+      ['Seguro a posição: a notícia pode me dar o alvo.', -1, () => rnd(.5, 500, -700), 'Além do risco de slippage enorme, muitas mesas consideram isso violação, que pode reprovar a conta sozinha.'],
+      ['Zero agora, antes da janela da notícia.', 1, () => 120, 'Correto. Esteja zerado de 2 a 5 minutos antes (ou o que a mesa exigir).']]],
+    ['Você perdeu 2 trades seguidos e está −US$ 420 no dia. O limite diário é 1.000.', [
+      ['Paro por 30 minutos, reviso o diário e decido com calma.', 1, () => 0, 'Correto: a regra após 2 stops seguidos é 30 minutos fora.'],
+      ['Arrisco US$ 580 num trade só para voltar ao zero.', -1, () => rnd(.45, 1160, -580), 'Tudo ou nada. Se der errado, o dia acabou no limite diário; e o hábito fica.'],
+      ['Continuo operando normalmente, sem pausa.', -1, () => rnd(.45, 2 * R, -R), 'Não é desastre, mas o risco de entrar em tilt depois de 2 stops é alto. A pausa existe para isso.']]],
+    ['Você bateu o stop de ganho do dia (+US$ 900). Está confiante e o mercado está ótimo.', [
+      ['Desligo. O dia está feito.', 1, () => 0, 'Correto. Stop de ganho protege a consistência e evita devolver o dia.'],
+      ['Só mais um trade, com mão maior, aproveitando a fase boa.', -1, () => rnd(.45, 800, -400), 'Euforia é tão perigosa quanto medo. Além disso, um dia grande demais pode violar a regra de consistência.']]],
+    ['Um trade fora do plano (sem setup) deu +US$ 350.', [
+      ['Registro como trade ruim no diário, apesar do lucro.', 1, () => 0, 'Correto: avalie execução, não resultado. Esse lucro reforça um hábito que, na média, perde.'],
+      ['Ótimo, vou repetir quando sentir de novo.', -1, () => 0, 'Lucro por acaso é o mais perigoso dos professores.']]]
+  ];
+  let G;
+  const start = () => { G = { i: 0, pnl: 0, disc: 0, max: 0, log: [], qs: [0, 1, 2, ...TP.shuffle([3, 4, 5, 6, 7]).slice(0, 4)] }; draw(); };
+  const draw = (fb) => {
+    if (G.i >= G.qs.length) {
+      const pct = G.max ? G.disc / G.max : 0;
+      el.innerHTML = `<div class="stats" style="margin-top:0"><div><b style="color:${G.pnl < 0 ? 'var(--bad)' : 'inherit'}">${TP.money(G.pnl)}</b><span class="mute small">soma das decisões</span></div><div><b>${TP.pct(pct, 0)}</b><span class="mute small">decisões dentro do plano</span></div></div><p class="small mute">As situações são independentes; o resultado em dinheiro de cada escolha é sorteado. Rode várias vezes e repare: escolhas ruins às vezes lucram, e escolhas boas às vezes perdem.</p>
+        <div class="fb ${pct >= .8 ? 'ok' : 'no'}">${pct >= .8 ? (G.pnl < 0 ? 'Dia negativo, execução excelente. É um bom dia de trabalho: repetido centenas de vezes, é isso que aprova.' : 'Disciplina alta. É isso que se repete em 100 trades.') : G.pnl > 0 ? 'Você terminou no lucro, mas com decisões que, repetidas, quebram a conta. O resultado de um dia engana.' : 'Decisões fora do plano custaram caro. Releia a tabela dos quatro assassinos.'}</div>
+        <ul class="small">${G.log.map(x => `<li>${x}</li>`).join('')}</ul><button class="btn acc sm" id="pg">Jogar outro dia</button>`;
+      $('#pg', el).onclick = start; if (pct >= .8) TP.addXP(5); return;
+    }
+    const [txt, opts] = POOL[G.qs[G.i]];
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><span class="small mute">Situação ${G.i + 1} de ${G.qs.length}</span><span class="small">Soma das suas decisões: <strong style="color:${G.pnl < 0 ? 'var(--bad)' : 'inherit'}">${TP.money(G.pnl)}</strong></span></div>
+      <p style="font-size:1.05em"><strong>${txt}</strong></p>
+      ${fb ? `<div class="fb ${fb.d > 0 ? 'ok' : fb.d < 0 ? 'no' : ''}">${fb.res !== 0 ? `Resultado: ${TP.money(fb.res)}. ` : ''}${fb.x}</div><button class="btn sm" id="pn">Continuar</button>`
+        : opts.map((o, k) => `<button class="opt" data-o="${k}">${o[0]}</button>`).join('')}`;
+    if (fb) { $('#pn', el).onclick = () => { G.i++; draw(); }; return; }
+    $$('[data-o]', el).forEach(b => b.onclick = () => {
+      const o = opts[+b.dataset.o], res = o[2](); G.pnl += res; G.disc += o[1] > 0 ? 1 : o[1] === 0 ? .5 : 0; G.max += 1;
+      G.log.push(`${o[1] > 0 ? '✓' : o[1] < 0 ? '✗' : '~'} ${esc(o[0])}`);
+      draw({ d: o[1], res, x: o[3] });
+    });
+  };
+  start();
+}
+
+// ---------- 3.10 Autoavaliação dos 15 erros ----------
+function errors15(el) {
+  const E = [['Comprar avaliação sem estratégia testada', '2.9'], ['Menos de 8 "vidas" por trade', '3.4'], ['Não entender o tipo de drawdown', '1.4'], ['Operar sem stop ou afastar o stop', '1.10'], ['Revenge trading', '2.11'], ['Aumentar a mão para recuperar ou bater a meta', '3.4'], ['Operar perto de notícias', '3.3'], ['Overtrading em horário ruim', '1.9'], ['Trocar de estratégia toda semana', '2.9'], ['Ignorar custos', '1.11'], ['Violar a consistência com um dia enorme', '3.6'], ['Deixar lucro aberto voltar no trailing intradiário', '1.4'], ['Continuar operando após a meta ou o stop de ganho', '3.4'], ['Comprar várias avaliações ao mesmo tempo', '3.7'], ['Não ler as regras da mesa', '1.3']];
+  const st = TP.store.get('w-err15', {});
+  const lid = sec => (TP.lessons.find(l => l.sec === sec) || {}).id;
+  const draw = () => {
+    const n = E.filter((_, i) => st[i]).length;
+    el.innerHTML = `<p class="small" style="margin-top:0">Marque com honestidade os erros que você já cometeu (no simulador conta). Fica salvo neste navegador.</p>
+      ${E.map(([t, s], i) => `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0;min-height:32px"><input type="checkbox" data-e="${i}" style="width:auto;min-height:0" ${st[i] ? 'checked' : ''}> <span style="flex:1">${i + 1}. ${t}</span>${st[i] && lid(s) ? `<a class="small" href="#${lid(s)}">rever ${s}</a>` : ''}</label>`).join('')}
+      <div class="fb ${n ? 'no' : 'ok'}" style="margin-top:10px">${n ? `${n} de 15. Escolha <strong>um</strong> para eliminar esta semana e escreva no seu plano a regra que impede que ele se repita.` : 'Nenhum marcado. Volte aqui depois de 20 dias de simulador.'}</div>`;
+    $$('[data-e]', el).forEach(c => c.onchange = () => { st[c.dataset.e] = c.checked; TP.store.set('w-err15', st); draw(); });
+  };
+  draw();
+}
+
 TP.widgets = {
+  '2.11': ['Um dia de avaliação sob pressão', 'Situações reais de pressão. Escolha o que faria; a nota é pela decisão, não pelo resultado.', pressure],
+  '3.10': ['Autoavaliação: quais destes você já cometeu?', 'Cada erro tem um atalho para a aula que trata dele.', errors15],
   '2.4': ['ATR: stop e tamanho pela volatilidade', 'O stop acompanha a volatilidade; o tamanho compensa para manter o risco.', atr],
   '2.6': ['Checklist antes de apertar o botão', 'Escolha o setup e marque o que está presente. Use isto ao vivo no replay.', setupCheck],
   '1.5': ['Quanto vale um movimento?', 'Digite um movimento em pontos e veja quanto ele vale em cada contrato.', contracts],
