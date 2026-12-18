@@ -16,7 +16,7 @@ Material educacional, não é recomendação de investimento.
 A pasta **[app/](app/)** tem a versão interativa do curso (abra `app/index.html` no navegador, sem instalar nada):
 
 - aulas com teste rápido no fim de cada uma e progresso salvo;
-- 89 questões com correção e explicação, mais um treino de cálculos gerados na hora;
+- 105 questões com correção e explicação, mais um treino de cálculos gerados na hora;
 - pregão simulado: dias de mercado gerados candle a candle, operados numa conta de avaliação com regras reais;
 - laboratório de risco (tamanho de posição, drawdown visual, expectativa e sequências, Monte Carlo);
 - 27 ferramentas dentro das aulas: livro de ofertas, footprint, perfil de volume, treinos de tipo de dia e de "segura ou rompe", comparador de políticas de risco, Kelly, consistência, conta financiada, jogo de decisões sob pressão e outras;

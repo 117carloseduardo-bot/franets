@@ -39,7 +39,12 @@ const N1 = [
   { s: '1.10', q: 'Drawdown de US$ 2.500. Você quer sobreviver a 12 perdas seguidas. Risco máximo por trade (arredonde para baixo, em dólares inteiros)?', n: 208, t: 1, u: 'US$', e: '2.500 ÷ 12 = 208,33.' },
   { s: '1.10', q: 'O limite diário da mesa é US$ 1.000. Você já perdeu US$ 700 hoje e o próximo trade tem stop de US$ 400. O que fazer?', o: ['Parar o dia (ou, no máximo, reduzir o risco para menos de US$ 300)', 'Entrar normalmente, o stop é técnico', 'Entrar sem stop para não estourar o limite', 'Dobrar a mão para recuperar mais rápido'], a: 0 },
   { s: '1.11', q: 'Você faz 8 trades por dia com 3 MES cada. Comissão de US$ 1,50 por contrato (ida e volta). Custo por dia?', n: 36, t: 0.01, u: 'US$' },
-  { s: '1.12', q: 'Com que frequência vencem os contratos ES e NQ?', o: ['Trimestralmente (mar, jun, set, dez)', 'Mensalmente', 'A cada dois meses', 'Anualmente'], a: 0 }
+  { s: '1.12', q: 'Com que frequência vencem os contratos ES e NQ?', o: ['Trimestralmente (mar, jun, set, dez)', 'Mensalmente', 'A cada dois meses', 'Anualmente'], a: 0 },
+  { s: '1.3', q: 'Avaliação de US$ 150, chance de passar de 25% por tentativa e reset de US$ 100. Quantas tentativas, em média, até passar?', n: 4, t: 0, e: '1 ÷ 0,25 = 4 tentativas. Custo esperado: 150 + 3 × 100 = US$ 450.' },
+  { s: '1.5', q: 'Um movimento de 12 pontos no NQ vale quanto, por contrato?', n: 240, t: 0, u: 'US$', e: '12 × US$ 20 = US$ 240.' },
+  { s: '1.5', q: 'Quantos ticks há em 3 pontos do ES?', n: 12, t: 0, e: 'Tick de 0,25: 3 ÷ 0,25 = 12 ticks.' },
+  { s: '1.7', q: 'Você está VENDIDO e quer realizar o lucro abaixo do preço atual. Que ordem usar?', o: ['Compra limitada', 'Compra stop', 'Venda limitada', 'Venda stop'], a: 0, e: 'Para zerar uma venda você compra; comprar mais barato que o preço atual é ordem limitada.' },
+  { s: '1.11', q: '5 MES por trade, comissão de US$ 1,50 por contrato (ida e volta), 8 trades por dia, 20 dias. Quanto custa no mês?', n: 1200, t: 0, u: 'US$', e: '5 × 1,50 × 8 × 20 = US$ 1.200.' },
 ];
 
 const N2 = [
@@ -71,7 +76,10 @@ const N2 = [
   { s: '2.9', q: 'Qual a amostra mínima recomendada de operações de um mesmo setup no backtest?', n: 100, t: 0 },
   { s: '2.10', q: 'Diário: 15 operações "fora do plano", com 5 ganhos de 1R e 10 perdas de 1,4R. Resultado total em R?', n: -9, t: 0.01, u: 'R' },
   { s: '2.11', q: 'Um trade seguiu o plano à risca e deu stop. Como avaliá-lo?', o: ['Bom trade: a execução foi correta', 'Mau trade: perdeu dinheiro', 'Depende do dia', 'Deve-se mudar o plano imediatamente'], a: 0 },
-  { s: '2.11', q: 'Qual o antídoto mais concreto para o revenge trading?', o: ['Regra escrita de pausa após stops (ex.: 5–10 min após um stop, 30 min após dois)', 'Aumentar a mão para recuperar logo', 'Operar mais rápido', 'Tirar o stop'], a: 0 }
+  { s: '2.11', q: 'Qual o antídoto mais concreto para o revenge trading?', o: ['Regra escrita de pausa após stops (ex.: 5–10 min após um stop, 30 min após dois)', 'Aumentar a mão para recuperar logo', 'Operar mais rápido', 'Tirar o stop'], a: 0 },
+  { s: '2.3', q: 'Três candles: preço típico 100 com volume 100, 102 com volume 300 e 101 com volume 100. Qual a VWAP?', n: 101.4, t: 0.01, e: '(100×100 + 102×300 + 101×100) ÷ 500 = 101,4.' },
+  { s: '2.6', q: 'No setup de pullback, o stop lógico fica maior que 1,5 ATR. Pela regra do curso:', o: ['Não opere esse trade', 'Opere com stop menor que o lógico', 'Opere com o dobro de contratos', 'Opere sem stop'], a: 0 },
+  { s: '2.11', q: 'Um trade fora do plano deu lucro. Como avaliá-lo no diário?', o: ['Como trade ruim: a execução foi ruim, o lucro foi acaso', 'Como trade excelente', 'Não registrar', 'Como prova de que o plano está errado'], a: 0 },
 ];
 
 const N3 = [
@@ -98,7 +106,15 @@ const N3 = [
   { s: '3.8', q: 'Kelly com WR 52% e payoff 1,3: qual f* (em %)?', n: 15.08, t: 0.3, u: '%', e: '0,52 − 0,48 ÷ 1,3 ≈ 0,151.' },
   { s: '3.8', q: '90% dos seus trades vencedores nunca andaram mais que 5 pontos contra, e seu stop é de 10. Que hipótese testar?', o: ['Stop menor (mudando uma variável por vez e validando em dados novos)', 'Stop maior', 'Tirar o stop', 'Mudar de setup imediatamente'], a: 0 },
   { s: '3.9', q: 'Você percebe sinais de tilt (coração acelerado, vontade de "dar o troco"). Primeira ação?', o: ['Tirar a mão do mouse, deixar o bracket trabalhar ou zerar, e levantar', 'Entrar rápido no próximo setup', 'Aumentar o tamanho', 'Mover o stop'], a: 0 },
-  { s: '3.10', q: 'Qual destes é um dos erros que mais quebram contas?', o: ['Comprar várias avaliações ao mesmo tempo para "aumentar as chances"', 'Ter um diário de trading', 'Operar só no horário da abertura', 'Usar micros'], a: 0 }
+  { s: '3.10', q: 'Qual destes é um dos erros que mais quebram contas?', o: ['Comprar várias avaliações ao mesmo tempo para "aumentar as chances"', 'Ter um diário de trading', 'Operar só no horário da abertura', 'Usar micros'], a: 0 },
+  { s: '3.3', q: 'Sua mesa proíbe operar de 3 minutos antes a 3 minutos depois de notícias. CPI às 8:30 ET. Até que horário você pode manter uma posição aberta?', o: ['Até 8:26 (antes das 8:27)', 'Até 8:30', 'Até 8:33', 'Pode manter, só não pode abrir'], a: 0, e: 'A janela começa às 8:27; zere antes disso. O curso recomenda estar zerado de 2 a 5 minutos antes, ou mais, se a regra exigir.' },
+  { s: '3.4', q: 'Na comparação de políticas de risco, por que o martingale aprova rápido algumas vezes e reprova muito mais vezes?', o: ['Porque dobra o risco nas sequências de perdas, que são normais, e consome o drawdown', 'Porque muda a taxa de acerto', 'Porque a mesa proíbe', 'Porque diminui o payoff'], a: 0 },
+  { s: '3.4', q: 'Você está a menos de 2R da meta. Qual o modo de operação?', o: ['Fechamento: risco suficiente para fechar a meta em 1 a 2 trades, sem aumentar', 'Dobrar a mão para terminar hoje', 'Parar de operar para sempre', 'Defesa com 25% do risco'], a: 0 },
+  { s: '3.6', q: 'Regra de consistência de 40% e meta de 3.000. Qual o stop de ganho diário que evita a violação (aprox.)?', o: ['Em torno de 1.100 a 1.200', '3.000', '2.000', 'Não precisa de stop de ganho'], a: 0, e: '40% de 3.000 = 1.200; com margem, ~1.100.' },
+  { s: '3.7', q: 'Na conta financiada, o que importa mais?', o: ['Não perder a conta e sacar com regularidade', 'Bater uma meta o mais rápido possível', 'Aumentar a mão a cada saque', 'Operar todas as notícias'], a: 0 },
+  { s: '3.8', q: 'Muitos trades perdedores chegaram a +1R antes de virar stop. Que hipótese testar?', o: ['Parcial ou stop no zero após +1R', 'Stop maior', 'Mais contratos', 'Remover o alvo'], a: 0 },
+  { s: '3.8', q: 'Kelly com WR 45% e payoff 2 dá 17,5%. Com amostra pequena, a WR verdadeira pode ser bem menor. Por isso, profissionais usam:', o: ['Frações de Kelly (1/4 a 1/8)', 'Kelly integral', 'O dobro do Kelly', 'Kelly só em dias de tendência'], a: 0 },
+  { s: '3.9', q: 'Pela nota de processo da aula, quanto valem "operei só setups do plano" e "respeitei tamanho e stops", somados?', n: 6, t: 0, e: '3 + 3 = 6 dos 10 pontos.' },
 ];
 
 const PROVA = [
