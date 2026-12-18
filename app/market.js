@@ -53,6 +53,7 @@ function realizedType(day) {
   return 'rot';
 }
 const TYPES = { up: 'Tendência de alta', down: 'Tendência de baixa', rot: 'Rotação (lateral)' };
+TP.genPair = genPair; TP.realizedType = realizedType; TP.DAYTYPES = TYPES;
 
 // ---------- contas de avaliação ----------
 const PRESETS = {

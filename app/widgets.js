@@ -116,7 +116,75 @@ function structure(el) {
   draw();
 }
 
+// ---------- 3.2 Perfil de volume de um dia gerado ----------
+function profile(el) {
+  let seed = (Math.random() * 2 ** 31) | 0, guess = null;
+  const draw = () => {
+    const D = TP.genPair(seed), t = D.today, vol = {};
+    t.forEach(c => { const lo = Math.floor(c.l), hi = Math.floor(c.h), n = hi - lo + 1; for (let p = lo; p <= hi; p++) vol[p] = (vol[p] || 0) + c.v / n; });
+    const ps = Object.keys(vol).map(Number).sort((a, b) => a - b), tot = ps.reduce((a, p) => a + vol[p], 0);
+    const poc = ps.reduce((a, p) => vol[p] > vol[a] ? p : a, ps[0]);
+    let lo = ps.indexOf(poc), hi = lo, acc = vol[poc];
+    while (acc < tot * .7) { const up = hi + 1 < ps.length ? vol[ps[hi + 1]] : -1, dn = lo - 1 >= 0 ? vol[ps[lo - 1]] : -1; if (up >= dn) acc += vol[ps[++hi]]; else acc += vol[ps[--lo]]; }
+    const vah = ps[hi], val = ps[lo], mx = vol[poc], real = TP.realizedType(D);
+    const top = ps.length - 1 - ps.indexOf(poc), pos = (poc - ps[0]) / ((ps.at(-1) - ps[0]) || 1);
+    const shape = real !== 'rot' && (vah - val) / ((ps.at(-1) - ps[0]) || 1) < .45 ? 'fino e alongado (tendência)' : pos > .62 ? 'P (volume concentrado em cima)' : pos < .38 ? 'b (volume concentrado embaixo)' : 'D (sino, equilíbrio)';
+    const B = Math.max(1, Math.ceil((ps.at(-1) - ps[0] + 1) / 32)), bk = [];
+    for (let s0 = ps[0]; s0 <= ps.at(-1); s0 += B) { let v = 0; for (let q = s0; q < s0 + B; q++) v += vol[q] || 0; const has = x => x >= s0 && x < s0 + B; bk.push({ s0, v, poc: has(poc), vah: has(vah), val: has(val), va: s0 + B - 1 >= val && s0 <= vah }); }
+    const bmx = Math.max(...bk.map(x => x.v));
+    el.innerHTML = `<div class="grid g2"><div style="font-variant-numeric:tabular-nums;font-size:12.5px;line-height:1.15">${bk.reverse().map(x => `<div style="display:grid;grid-template-columns:64px minmax(0,1fr) 46px;gap:6px;align-items:center">
+        <span class="mute">${TP.fmt0(x.s0)}</span><span style="display:block;height:10px;width:${x.v / bmx * 100}%;background:${x.poc ? 'var(--acc)' : x.va ? 'var(--ink)' : 'var(--line)'}"></span>
+        <strong style="font-size:11px">${guess != null ? [x.poc && 'POC', x.vah && 'VAH', x.val && 'VAL'].filter(Boolean).join(' ') : ''}</strong></div>`).join('')}</div>
+      <div>${guess == null ? `<p style="margin-top:0"><strong>Antes de ver os rótulos: qual o formato deste perfil?</strong></p>
+          ${['D (sino, equilíbrio)', 'P (volume concentrado em cima)', 'b (volume concentrado embaixo)', 'fino e alongado (tendência)'].map(o => `<button class="opt" data-o="${esc(o)}">${o}</button>`).join('')}`
+        : `<div class="fb ${guess === shape ? 'ok' : 'no'}" style="margin-top:0">${guess === shape ? 'Correto' : 'Formato pela regra do app: ' + shape}. Dia de <strong>${TP.DAYTYPES[real]}</strong>.</div>
+          <p><strong>POC</strong> ${TP.fmt0(poc)} · <strong>VAH</strong> ${TP.fmt0(vah)} · <strong>VAL</strong> ${TP.fmt0(val)} · área de valor de ${TP.fmt0(vah - val)} pts em um dia de ${TP.fmt0(ps.at(-1) - ps[0])} pts.</p>
+          <p class="small">Em vermelhão, o POC; em preto, a área de valor (70% do volume). Amanhã, abrir dentro dessa faixa sugere equilíbrio; abrir fora e ser aceito sugere desequilíbrio (aula 3.2).</p>`}
+        <button class="btn sm" id="pnew" style="margin-top:8px">Outro dia</button></div></div>`;
+    $$('[data-o]', el).forEach(b => b.onclick = () => { guess = b.dataset.o; if (guess === shape) TP.addXP(3); draw(); });
+    $('#pnew', el).onclick = () => { seed = (Math.random() * 2 ** 31) | 0; guess = null; draw(); };
+  };
+  draw();
+}
+
+// ---------- 3.1 Footprint: absorção ou rompimento verdadeiro? ----------
+function footprint(el) {
+  let sc, picked;
+  const gen = () => {
+    const kind = TP.pick(['abs', 'brk', 'exh']), base = TP.ri(5030, 5060), lvl = base + 4; // nível-chave
+    const candles = [0, 1, 2].map(ci => {
+      const rows = [];
+      const lo = base + ci * 1.5, hi = ci < 2 || kind === 'brk' ? lo + 3 + (kind === 'brk' && ci === 2 ? 2.5 : 0) : lvl + .25;
+      for (let p = hi; p >= lo; p -= .25) {
+        let bid = TP.ri(20, 120), ask = TP.ri(20, 120);
+        if (ci === 2 && kind === 'abs' && p >= lvl - .25) { ask = TP.ri(700, 1100); bid = TP.ri(500, 900); }
+        if (ci === 2 && kind === 'brk') { ask = Math.round(bid * TP.rnd(3, 4.5)); }
+        if (ci === 2 && kind === 'exh' && p >= hi - .5) { ask = TP.ri(2, 9); bid = TP.ri(10, 30); }
+        rows.push({ p, bid, ask });
+      }
+      const close = ci === 2 ? (kind === 'brk' ? hi - .25 : kind === 'abs' ? lvl - 1.75 : hi - 1.25) : hi - .5;
+      return { rows, close };
+    });
+    return { kind, lvl, candles };
+  };
+  const draw = () => {
+    const O = ['Absorção: compradores agridem muito, mas um vendedor passivo segura o preço', 'Rompimento com iniciativa: desequilíbrios compradores empilhados e fechamento na máxima', 'Exaustão: a agressão some nos últimos preços do movimento'];
+    const A = { abs: 0, brk: 1, exh: 2 }[sc.kind];
+    el.innerHTML = `<p class="small" style="margin-top:0">Três candles de 1 minuto chegando ao nível ${TP.fmt(sc.lvl)} (máxima de ontem). Em cada preço: <strong>volume agredido na venda (bid) × na compra (ask)</strong>.</p>
+      <div class="grid g3" style="font-variant-numeric:tabular-nums;font-size:13px">${sc.candles.map((c, ci) => `<div class="card" style="background:var(--bg);padding:8px"><strong>Candle ${ci + 1}</strong>${c.rows.map(r => `<div style="display:grid;grid-template-columns:62px 1fr 1fr;gap:4px;padding:1px 0;${Math.abs(r.p - sc.lvl) < .01 ? 'border-top:2px dashed var(--acc)' : ''}"><span class="mute">${TP.fmt(r.p)}</span><span style="text-align:right">${r.bid}</span><span style="font-weight:${r.ask > r.bid * 3 ? 800 : 400};color:${r.ask > r.bid * 3 ? 'var(--ok)' : 'inherit'}">× ${r.ask}</span></div>`).join('')}<div class="small mute">fechou em ${TP.fmt(c.close)}</div></div>`).join('')}</div>
+      <p><strong>O que está acontecendo no candle 3?</strong></p>
+      ${O.map((o, i) => `<button class="opt ${picked != null ? (i === A ? 'right' : i === picked ? 'wrong' : '') : ''}" data-i="${i}" ${picked != null ? 'disabled' : ''}>${o}</button>`).join('')}
+      ${picked != null ? `<div class="fb ${picked === A ? 'ok' : 'no'}">${['Muito volume dos dois lados no nível, o preço não passa e fecha longe da máxima: alguém grande vendendo passivamente. Ideia: venda na perda da mínima, stop acima do nível.', 'Agressão compradora 3× maior que a vendedora em vários preços seguidos e fechamento na máxima: iniciativa real. Não venda contra isso.', 'Pouquíssimo volume nos preços mais altos: não há mais quem empurre. Movimento perdendo força; espere confirmação antes de operar contra.'][A]}</div>` : ''}
+      <button class="btn sm" id="fnew" style="margin-top:8px">Outro exemplo</button>`;
+    $$('[data-i]', el).forEach(b => b.onclick = () => { picked = +b.dataset.i; if (picked === A) TP.addXP(3); draw(); });
+    $('#fnew', el).onclick = () => { sc = gen(); picked = null; draw(); };
+  };
+  sc = gen(); picked = null; draw();
+}
+
 TP.widgets = {
+  '3.1': ['Leia o footprint', 'Cenários simplificados para treinar o olho. Na tela real, o padrão é bem mais sutil.', footprint],
+  '3.2': ['Perfil de volume de um dia simulado', 'Um dia novo do pregão simulado a cada clique, com POC e área de valor calculados.', profile],
   '1.4': ['Veja o piso se mover', 'Edite os dias ou use um dos exemplos. Compare os três tipos de drawdown com os mesmos saldos.', el => TP.lab.dd(el)],
   '1.6': ['Livro de ofertas interativo', 'Simulação simplificada do ES. Agrida o livro com ordens a mercado e veja o preço andar.', dom],
   '1.8': ['Monte um candle', 'Mexa nos controles e veja como o candle conta a história do período.', candle],
