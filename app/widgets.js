@@ -444,7 +444,63 @@ function costs(el) {
   $$('input', el).forEach(i => i.oninput = upd); upd();
 }
 
+// ---------- 2.4 ATR: stop e tamanho pela volatilidade ----------
+function atr(el) {
+  const s = TP.store.get('w-atr', { atr: 4, mult: 1, risk: 200, c: 'MES' });
+  el.innerHTML = `<div class="formgrid"><div><label for="aa">ATR(14) do gráfico de 5 min (pontos)</label><input id="aa" inputmode="decimal" value="${s.atr}"></div><div><label for="am">Stop em múltiplos do ATR</label><input id="am" inputmode="decimal" value="${s.mult}"></div><div><label for="ar">Risco por trade</label><input id="ar" inputmode="decimal" value="${s.risk}"></div><div><label for="ac">Contrato</label><select id="ac">${TP.CONTRACTS.map(c => `<option${c.k === s.c ? ' selected' : ''}>${c.k}</option>`).join('')}</select></div></div>
+    <div class="row" style="margin:10px 0"><button class="btn ghost sm" data-p="2.5">Dia calmo (ATR 2,5)</button><button class="btn ghost sm" data-p="4">Dia normal (ATR 4)</button><button class="btn ghost sm" data-p="9">Dia de CPI (ATR 9)</button></div>
+    <div id="ao"></div>
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Pratique o cálculo do True Range</summary><div id="atq"></div></details>`;
+  const upd = () => {
+    const a = TP.parseNum($('#aa', el).value), m = TP.parseNum($('#am', el).value), r = TP.parseNum($('#ar', el).value), c = TP.CONTRACTS.find(x => x.k === $('#ac', el).value);
+    if (!(a > 0 && m > 0 && r > 0)) { $('#ao', el).innerHTML = '<div class="fb no">Preencha valores positivos.</div>'; return; }
+    TP.store.set('w-atr', { atr: a, mult: m, risk: r, c: c.k });
+    const stop = Math.max(c.tick, Math.round(a * m / c.tick) * c.tick), per = stop * c.pv, q = Math.floor(r / per);
+    $('#ao', el).innerHTML = `<div class="stats" style="margin-top:0"><div><b>${TP.fmt(stop)} pts</b><span class="mute small">stop (${TP.fmt0(stop / c.tick)} ticks)</span></div><div><b>${c.cur} ${TP.fmt(per, 2)}</b><span class="mute small">risco de 1 contrato</span></div><div><b style="color:${q < 1 ? 'var(--bad)' : 'inherit'}">${q}</b><span class="mute small">contratos ${c.k}</span></div><div><b>${c.cur} ${TP.fmt(q * per, 2)}</b><span class="mute small">risco real</span></div></div>
+      ${q < 1 ? `<div class="fb no">Nem 1 contrato cabe no seu risco com esse stop. Use o micro, espere um dia mais calmo ou não opere.</div>` : m > 1.5 ? `<div class="fb no">Stop maior que 1,5 ATR: pela regra do setup 1 (aula 2.6), não opere.</div>` : `<p class="small mute">Se a volatilidade dobrar, o stop dobra e os contratos caem pela metade: o risco em dinheiro fica igual.</p>`}`;
+  };
+  $$('input,select', el).forEach(i => i.oninput = upd);
+  $$('[data-p]', el).forEach(b => b.onclick = () => { $('#aa', el).value = b.dataset.p; upd(); });
+  upd();
+  const trq = () => {
+    const pc = TP.ri(20000, 24000) * .25, h = pc + TP.ri(-12, 24) * .25, l = h - TP.ri(6, 30) * .25;
+    const C = x => x, tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    const host = $('#atq', el), gap = Math.abs(h - pc) > h - l || Math.abs(l - pc) > h - l;
+    host.innerHTML = '';
+    host.appendChild(TP.question({ id: 'drill-tr', q: `Fechamento anterior ${TP.fmt(C(pc))}. Candle atual: máxima ${TP.fmt(C(h))}, mínima ${TP.fmt(C(l))}. Qual o True Range (em pontos)?`, n: tr, t: 0.01, u: 'pts', e: `TR = o maior entre máx − mín (${TP.fmt(C(h - l))}), |máx − fech. anterior| (${TP.fmt(Math.abs(C(h - pc)))}) e |mín − fech. anterior| (${TP.fmt(Math.abs(C(l - pc)))}) = ${TP.fmt(tr)}.${gap ? ' Houve gap: por isso o TR é maior que o tamanho do candle.' : ''}` }, { label: 'True Range', onAnswer: () => { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Outro candle'; b.style.marginTop = '8px'; b.onclick = trq; host.appendChild(b); } }));
+  };
+  trq();
+}
+
+// ---------- 2.6 Checklist de setup antes de apertar o botão ----------
+function setupCheck(el) {
+  const SET = {
+    s1: ['Pullback na tendência', ['Estrutura de alta no 5 min (topos e fundos ascendentes)', 'Preço acima da VWAP, VWAP inclinada a favor', 'EMA 9 acima da EMA 20', 'Recuo chegou na VWAP ou EMA 20', 'Candle de rejeição na zona (gatilho)', 'Stop abaixo do fundo do recuo, menor que 1,5 ATR', 'Alvo no topo anterior dá pelo menos 1,5R'], ['Já houve 3 ou mais pullbacks nesta tendência', 'Horário de almoço (11:30–13:30 ET)', 'Notícia de alto impacto em menos de 10 min']],
+    s2: ['Rompimento do opening range', ['OR dos primeiros 15 min definido', 'OR estreito (menor que 25% do ATR diário)', 'Ordem stop 1 tick além do OR', 'Stop no meio ou do outro lado do OR', 'Alvo de 1× a altura do OR ou PDH/PDL'], ['OR enorme (volatilidade já gasta)', 'Nível maior (PDH/PDL) muito perto na direção do rompimento', 'Já tentei este lado hoje']],
+    s3: ['Rompimento e reteste', ['Resistência tocada 2 ou mais vezes', 'Rompida com candle forte e volume acima da média', 'Preço voltou para testar o nível rompido', 'Candle de rejeição no reteste', 'Stop abaixo da mínima do reteste com buffer', 'Próxima resistência a pelo menos 1,5R'], ['Candle fechou de volta abaixo do nível rompido', 'Horário de almoço', 'Notícia de alto impacto em menos de 10 min']],
+    s4: ['Falso rompimento', ['Nível relevante (PDH, ONH, topo do range)', 'Rompeu por poucos ticks e não sustentou', 'Candle fechou de volta para dentro', 'Venda stop 1 tick abaixo da mínima desse candle', 'Stop acima do extremo do falso rompimento', 'Alvo na VWAP ou meio do range'], ['Dia de tendência forte na direção do rompimento', 'Notícia de alto impacto em menos de 10 min']]
+  };
+  const GEN = ['Estou dentro do meu horário de operação', 'Não atingi o limite de perda nem o stop de ganho do dia', 'Tamanho calculado pelo risco (não "no olho")', 'Estou calmo (não é vingança nem FOMO)'];
+  let k = 's1', st = {};
+  const draw = () => {
+    const [name, req, no] = SET[k];
+    el.innerHTML = `<div class="tabs">${Object.entries(SET).map(([id, v]) => `<button aria-pressed="${id === k}" data-s="${id}">${v[0]}</button>`).join('')}</div>
+      <div class="grid g2" style="margin-top:12px"><div><h4 style="margin:0 0 6px">Precisa ter</h4>${[...req, ...GEN].map((t, i) => `<label style="display:flex;gap:8px;align-items:flex-start;color:var(--ink);margin:6px 0"><input type="checkbox" data-r="${i}" style="width:auto;min-height:0;margin-top:3px" ${st['r' + i] ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <div><h4 style="margin:0 0 6px">Não operar se</h4>${no.map((t, i) => `<label style="display:flex;gap:8px;align-items:flex-start;color:var(--ink);margin:6px 0"><input type="checkbox" data-n="${i}" style="width:auto;min-height:0;margin-top:3px" ${st['n' + i] ? 'checked' : ''}> ${t}</label>`).join('')}<div id="sv" style="margin-top:12px"></div></div></div>`;
+    const verdict = () => {
+      const all = [...req, ...GEN], miss = all.filter((_, i) => !st['r' + i]), bad = no.filter((_, i) => st['n' + i]);
+      $('#sv', el).innerHTML = bad.length ? `<div class="fb no"><strong>Não opere.</strong> ${bad.map(esc).join('; ')}.</div>` : miss.length ? `<div class="fb no"><strong>Ainda não é um setup</strong>: faltam ${miss.length} ${miss.length === 1 ? 'item' : 'itens'}. Sem todos os itens, é palpite.</div>` : `<div class="fb ok"><strong>Setup autorizado.</strong> Entre com a ordem planejada e não mexa no stop.</div>`;
+    };
+    $$('[data-s]', el).forEach(b => b.onclick = () => { k = b.dataset.s; st = {}; draw(); });
+    $$('[data-r],[data-n]', el).forEach(c => c.onchange = () => { st[c.dataset.r != null ? 'r' + c.dataset.r : 'n' + c.dataset.n] = c.checked; verdict(); });
+    verdict();
+  };
+  draw();
+}
+
 TP.widgets = {
+  '2.4': ['ATR: stop e tamanho pela volatilidade', 'O stop acompanha a volatilidade; o tamanho compensa para manter o risco.', atr],
+  '2.6': ['Checklist antes de apertar o botão', 'Escolha o setup e marque o que está presente. Use isto ao vivo no replay.', setupCheck],
   '1.5': ['Quanto vale um movimento?', 'Digite um movimento em pontos e veja quanto ele vale em cada contrato.', contracts],
   '1.9': ['Relógio das sessões', 'Horários de Nova York convertidos para Brasília com a diferença de hoje.', sessions],
   '1.11': ['Custos comem a vantagem', 'Veja a expectativa antes e depois de comissão e slippage (contrato MES).', costs],
