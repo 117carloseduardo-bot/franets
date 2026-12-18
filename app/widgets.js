@@ -566,6 +566,32 @@ function errors15(el) {
   draw();
 }
 
+// ---------- 3.9 Nota de processo diária e protocolo de tilt ----------
+function routine(el) {
+  const ITEMS = [['Fiz a rotina pré-mercado', 2], ['Operei só setups do plano', 3], ['Respeitei tamanho e stops', 3], ['Respeitei limites diários e pausas', 2]];
+  const R = TP.store.get('routine', { days: {}, tilt: '' });
+  const day = TP.today();
+  const draw = () => {
+    const cur = R.days[day] || { c: [], pnl: '' };
+    const score = ITEMS.reduce((a, [, w], i) => a + (cur.c[i] ? w : 0), 0);
+    const keys = Object.keys(R.days).sort().slice(-14), last = keys.map(k => ({ k, s: ITEMS.reduce((a, [, w], i) => a + (R.days[k].c[i] ? w : 0), 0) }));
+    const avg = last.length ? last.reduce((a, x) => a + x.s, 0) / last.length : 0;
+    el.innerHTML = `<div class="grid g2"><div><h4 style="margin:0 0 6px">Hoje (${day.split('-').reverse().join('/')})</h4>
+        ${ITEMS.map(([t, w], i) => `<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:6px 0;min-height:32px"><input type="checkbox" data-c="${i}" style="width:auto;min-height:0" ${cur.c[i] ? 'checked' : ''}> <span style="flex:1">${t}</span><span class="small mute">${w} pts</span></label>`).join('')}
+        <p style="font-size:1.2em;margin:10px 0">Nota de processo: <strong>${score}/10</strong></p>
+        <p class="small mute">Avalie o processo, não o dinheiro. Marque no fim do pregão (vale para o simulador também).</p></div>
+      <div><h4 style="margin:0 0 6px">Últimos ${last.length || 0} dias registrados</h4>
+        ${last.length ? `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;border-bottom:1px solid var(--line)">${last.map(x => `<div title="${x.k.split('-').reverse().join('/')}: ${x.s}/10" style="flex:1;max-width:28px;height:${Math.max(4, x.s * 10)}%;background:${x.s >= 9 ? 'var(--ink)' : x.s >= 7 ? 'var(--mute)' : 'var(--acc)'}"></div>`).join('')}</div>
+        <p class="small">Média: <strong>${TP.fmt(avg, 1)}</strong> (meta: 9 ou mais). ${avg >= 9 ? 'Processo de profissional.' : avg >= 7 ? 'Bom, mas há vazamentos. Veja qual item você mais esquece.' : 'O processo está falhando. Antes de pensar em resultado, conserte isso.'}</p>` : '<p class="small mute">Marque o primeiro dia ao lado para começar o histórico.</p>'}</div></div>
+      <h4 style="margin:16px 0 6px">Meu protocolo de tilt</h4>
+      <textarea id="rtilt" rows="4" style="width:100%;font:inherit;padding:10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)" placeholder="Ex.: 1. Tirar a mão do mouse. 2. Deixar o bracket trabalhar ou zerar. 3. Levantar e beber água por 10 minutos. 4. Voltar só se conseguir escrever o próximo setup em uma frase.">${esc(R.tilt || '')}</textarea>
+      <p class="small mute">Escreva antes de precisar. No tilt, você não vai conseguir pensar; só seguir o que já está escrito.</p>`;
+    $$('[data-c]', el).forEach(c => c.onchange = () => { const d = R.days[day] || { c: [] }; d.c[+c.dataset.c] = c.checked; R.days[day] = d; TP.store.set('routine', R); if (ITEMS.every((_, i) => d.c[i])) TP.addXP(2); draw(); });
+    $('#rtilt', el).oninput = e => { R.tilt = e.target.value; TP.store.set('routine', R); };
+  };
+  draw();
+}
+
 // Exercícios gerados na hora dentro de uma aula (mesmo motor do Treino rápido).
 let pcount = 0;
 function practice(host, keys) {
@@ -603,6 +629,7 @@ function econ(el) {
 }
 
 TP.widgets = {
+  '3.9': ['Nota de processo e protocolo de tilt', 'Registre a nota de processo de cada dia e escreva o seu protocolo. Fica salvo neste navegador.', routine],
   '1.3': ['Quanto custa, de verdade, conseguir uma conta?', 'Valores ilustrativos: ajuste para a mesa que você está avaliando.', econ],
   '1.7': ['Treine: qual ordem usar?', 'Situações sorteadas. Regra de bolso: preço melhor que o atual = limitada; pior = stop.', el => practice(el, ['ordem'])],
   '2.3': ['Calcule a VWAP', 'Três candles com volume. Faça a conta como a plataforma faz.', el => practice(el, ['vwap'])],
