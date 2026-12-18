@@ -462,14 +462,7 @@ function atr(el) {
   $$('input,select', el).forEach(i => i.oninput = upd);
   $$('[data-p]', el).forEach(b => b.onclick = () => { $('#aa', el).value = b.dataset.p; upd(); });
   upd();
-  const trq = () => {
-    const pc = TP.ri(20000, 24000) * .25, h = pc + TP.ri(-12, 24) * .25, l = h - TP.ri(6, 30) * .25;
-    const C = x => x, tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
-    const host = $('#atq', el), gap = Math.abs(h - pc) > h - l || Math.abs(l - pc) > h - l;
-    host.innerHTML = '';
-    host.appendChild(TP.question({ id: 'drill-tr', q: `Fechamento anterior ${TP.fmt(C(pc))}. Candle atual: máxima ${TP.fmt(C(h))}, mínima ${TP.fmt(C(l))}. Qual o True Range (em pontos)?`, n: tr, t: 0.01, u: 'pts', e: `TR = o maior entre máx − mín (${TP.fmt(C(h - l))}), |máx − fech. anterior| (${TP.fmt(Math.abs(C(h - pc)))}) e |mín − fech. anterior| (${TP.fmt(Math.abs(C(l - pc)))}) = ${TP.fmt(tr)}.${gap ? ' Houve gap: por isso o TR é maior que o tamanho do candle.' : ''}` }, { label: 'True Range', onAnswer: () => { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Outro candle'; b.style.marginTop = '8px'; b.onclick = trq; host.appendChild(b); } }));
-  };
-  trq();
+  practice($('#atq', el), ['tr']);
 }
 
 // ---------- 2.6 Checklist de setup antes de apertar o botão ----------
@@ -573,7 +566,46 @@ function errors15(el) {
   draw();
 }
 
+// Exercícios gerados na hora dentro de uma aula (mesmo motor do Treino rápido).
+let pcount = 0;
+function practice(host, keys) {
+  const next = () => {
+    const k = TP.pick(keys), g = TP.drills[k].gen(), q = { ...g, id: 'drill-w' + (pcount++), s: '' };
+    host.innerHTML = '';
+    const qe = TP.question(q, { label: TP.drills[k].name, onAnswer: ok => {
+      delete TP.prog.qa[q.id]; TP.prog.drills++; if (ok) { TP.prog.drillsOk++; TP.addXP(3); TP.bump('calc'); } TP.save();
+      const b = document.createElement('button'); b.className = 'btn sm'; b.style.marginTop = '8px'; b.textContent = 'Outro exercício'; b.onclick = next; qe.appendChild(b);
+      setTimeout(() => b.focus({ preventScroll: true }), 50);
+    } });
+    host.appendChild(qe);
+  };
+  next();
+}
+
+// ---------- 1.3 A conta da avaliação ----------
+function econ(el) {
+  const s = TP.store.get('w-econ', { fee: 150, reset: 100, act: 0, p: 30, payout: 1500, keep: 40 });
+  const F = [['ef', 'Preço da avaliação (US$)', 'fee'], ['er', 'Preço de um reset/nova tentativa (US$)', 'reset'], ['ea', 'Taxa de ativação da conta (US$)', 'act'], ['ep', 'Sua chance de passar por tentativa (%)', 'p'], ['eo', 'Saque médio, se receber (US$)', 'payout'], ['ek', 'Chance de receber ao menos 1 saque depois de aprovado (%)', 'keep']];
+  el.innerHTML = `<div class="formgrid">${F.map(([id, l, k]) => `<div><label for="${id}">${l}</label><input id="${id}" inputmode="decimal" value="${s[k]}"></div>`).join('')}</div>
+    <div class="row" style="margin:10px 0"><button class="btn ghost sm" data-pp="10,20">Iniciante sem estratégia</button><button class="btn ghost sm" data-pp="30,40">Estratégia testada</button><button class="btn ghost sm" data-pp="55,65">Trader consistente</button></div><div id="eo2"></div>`;
+  const upd = () => {
+    const v = {}; F.forEach(([id, , k]) => v[k] = TP.parseNum($('#' + id, el).value));
+    if (!(v.p > 0 && v.p <= 100 && v.fee >= 0 && v.reset >= 0 && v.act >= 0 && v.keep >= 0 && v.keep <= 100 && v.payout >= 0)) { $('#eo2', el).innerHTML = '<div class="fb no">Preencha valores válidos (chances entre 0 e 100).</div>'; return; }
+    TP.store.set('w-econ', v);
+    const p = v.p / 100, tries = 1 / p, cost = v.fee + (tries - 1) * v.reset + v.act, ev = v.keep / 100 * v.payout - cost;
+    const p3 = 1 - (1 - p) ** 3;
+    $('#eo2', el).innerHTML = `<div class="stats" style="margin-top:0"><div><b>${TP.fmt(tries, 1)}</b><span class="mute small">tentativas em média até passar</span></div><div><b>US$ ${TP.fmt0(cost)}</b><span class="mute small">custo esperado até ter a conta</span></div><div><b>${TP.pct(p3, 0)}</b><span class="mute small">chance de passar em até 3 tentativas</span></div><div><b style="color:${ev < 0 ? 'var(--bad)' : 'inherit'}">US$ ${TP.fmt0(ev)}</b><span class="mute small">valor esperado do primeiro ciclo</span></div></div>
+      <p class="small">${ev < 0 ? 'Com esses números, o primeiro ciclo é <strong>prejuízo esperado</strong>. É assim que a maioria das mesas ganha dinheiro: com taxas de quem não tem vantagem.' : 'Valor esperado positivo, mas depende muito da sua chance real de passar e de manter a conta. Seja honesto com esses números.'} Melhorar a chance de passar (estratégia testada e risco correto) reduz o custo muito mais do que achar uma avaliação mais barata.</p>`;
+  };
+  $$('input', el).forEach(i => i.oninput = upd);
+  $$('[data-pp]', el).forEach(b => b.onclick = () => { const [a, c] = b.dataset.pp.split(','); $('#ep', el).value = a; $('#ek', el).value = c; upd(); });
+  upd();
+}
+
 TP.widgets = {
+  '1.3': ['Quanto custa, de verdade, conseguir uma conta?', 'Valores ilustrativos: ajuste para a mesa que você está avaliando.', econ],
+  '1.7': ['Treine: qual ordem usar?', 'Situações sorteadas. Regra de bolso: preço melhor que o atual = limitada; pior = stop.', el => practice(el, ['ordem'])],
+  '2.3': ['Calcule a VWAP', 'Três candles com volume. Faça a conta como a plataforma faz.', el => practice(el, ['vwap'])],
   '2.11': ['Um dia de avaliação sob pressão', 'Situações reais de pressão. Escolha o que faria; a nota é pela decisão, não pelo resultado.', pressure],
   '3.10': ['Autoavaliação: quais destes você já cometeu?', 'Cada erro tem um atalho para a aula que trata dele.', errors15],
   '2.4': ['ATR: stop e tamanho pela volatilidade', 'O stop acompanha a volatilidade; o tamanho compensa para manter o risco.', atr],
@@ -630,6 +662,17 @@ D.estrutura = { name: 'Estrutura de mercado', gen() {
   const z = zig(), seq = z.pts.map((v, i) => (i % 2 ? 'topo ' : 'fundo ') + TP.fmt(v, 1)).join(' → ');
   return { q: `Sequência de pontos: ${seq}.\nQual é a estrutura atual (últimos topos e fundos)?`, o: ['Tendência de alta', 'Tendência de baixa', 'Sem tendência clara / em transição'], a: z.ans,
     e: 'Rótulos: ' + z.labels.filter(Boolean).join(', ') + '. Alta = HH e HL; baixa = LH e LL.' };
+} };
+D.tr = { name: 'True Range', gen() {
+  const pc = TP.ri(20000, 24000) * .25, h = pc + TP.ri(-12, 24) * .25, l = h - TP.ri(6, 30) * .25, tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+  return { q: `Fechamento anterior ${TP.fmt(pc)}. Candle atual: máxima ${TP.fmt(h)}, mínima ${TP.fmt(l)}. Qual o True Range (em pontos)?`, n: tr, t: 0.01, u: 'pts',
+    e: `TR = o maior entre máx − mín (${TP.fmt(h - l)}), |máx − fech. anterior| (${TP.fmt(Math.abs(h - pc))}) e |mín − fech. anterior| (${TP.fmt(Math.abs(l - pc))}) = ${TP.fmt(tr)}.${tr > h - l ? ' Houve gap: por isso o TR é maior que o tamanho do candle.' : ''}` };
+} };
+D.vwap = { name: 'VWAP', gen() {
+  const base = TP.ri(5000, 5100), cs = [0, 1, 2].map(() => ({ tp: base + TP.ri(-8, 8), v: TP.ri(1, 6) * 100 }));
+  const sv = cs.reduce((a, c) => a + c.v, 0), vw = cs.reduce((a, c) => a + c.tp * c.v, 0) / sv;
+  return { q: `Preço típico e volume de três candles:\n${cs.map((c, i) => `${i + 1}º: preço típico ${TP.fmt0(c.tp)}, volume ${TP.fmt0(c.v)}`).join('\n')}\nQual a VWAP (duas casas)?`, n: Math.round(vw * 100) / 100, t: 0.02,
+    e: `VWAP = Σ(preço × volume) ÷ Σvolume = (${cs.map(c => `${TP.fmt0(c.tp)}×${TP.fmt0(c.v)}`).join(' + ')}) ÷ ${TP.fmt0(sv)} = ${TP.fmt(vw)}. Repare que ela fica mais perto do candle com mais volume.` };
 } };
 D.consec = { name: 'Sequência de perdas', gen() {
   const wr = TP.pick([35, 40, 45, 50, 55, 60]), k = TP.ri(3, 7), v = Math.round((1 - wr / 100) ** k * 10000) / 100;

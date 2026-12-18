@@ -153,6 +153,9 @@ const CTA = {
   '2.6': ['pregao', 'Pratique os setups no pregão simulado'],
   '2.7': ['laboratorio', 'Calcule expectativa e sequências de perdas no laboratório'],
   '2.10': ['diario', 'Abra o seu diário de trades'],
+  '2.8': ['plano', 'Escreva o seu plano de trading (com verificação automática)'],
+  '2.9': ['pregao', 'Faça replay no pregão simulado: 78 candles por dia, com setups e coach'],
+  '1.12': ['pregao', 'Comece a praticar no pregão simulado deste app'],
   '3.4': ['laboratorio', 'Teste o dimensionamento no simulador de Monte Carlo'],
   '3.5': ['laboratorio', 'Rode o simulador de Monte Carlo agora']
 };
