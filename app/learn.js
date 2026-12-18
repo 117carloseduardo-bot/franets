@@ -97,13 +97,47 @@ TP.views.inicio = { title: 'Início', render(el) {
        ['Nível 3 → real', 'Acertar 80% do Nível 3, passar na prova final e ter 2 meses de simulador seguindo o plano']]
       .map(([a, b], i) => `<div class="r" style="grid-template-columns:120px minmax(0,1fr)"><strong>${a}</strong><span>${b} <span class="pill ${lv[i].pct >= (i ? .8 : .85) ? 'a' : ''}">${lv[i].pct >= (i ? .8 : .85) ? 'atingido' : Math.round(lv[i].pct * 100) + '%'}</span></span></div>`).join('')}
   </div>
-  <p class="small mute" style="margin-top:28px">Material educacional, não é recomendação de investimento. Seu progresso fica salvo só neste navegador. <button class="btn ghost sm" id="reset">Apagar meu progresso</button></p>`;
+  <details class="card" style="margin-top:28px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Backup do progresso</summary>
+    <p class="small">Seu progresso fica só neste navegador. Para levar a outro aparelho, copie o backup e cole no outro.</p>
+    <div class="row"><button class="btn sm" id="bkcopy">Copiar backup</button></div>
+    <label for="bktxt" style="margin-top:12px">Colar um backup para restaurar</label><textarea id="bktxt" rows="3" placeholder='{"mesaescola:prog": ...}'></textarea>
+    <button class="btn ghost sm" id="bkload" style="margin-top:8px">Restaurar backup</button></details>
+  <p class="small mute" style="margin-top:20px">Material educacional, não é recomendação de investimento. Seu progresso fica salvo só neste navegador. <button class="btn ghost sm" id="reset">Apagar meu progresso</button></p>`;
+  $('#bkcopy', el).onclick = async () => {
+    const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('mesaescola:')) o[k] = localStorage.getItem(k); } } catch {}
+    try { await navigator.clipboard.writeText(JSON.stringify(o)); TP.toast('Backup copiado. Guarde-o num lugar seguro.'); } catch { $('#bktxt', el).value = JSON.stringify(o); TP.toast('Não deu para copiar: o backup está na caixa abaixo.'); }
+  };
+  $('#bkload', el).onclick = () => {
+    try { const o = JSON.parse($('#bktxt', el).value); const ks = Object.keys(o).filter(k => k.startsWith('mesaescola:')); if (!ks.length) throw 0;
+      ks.forEach(k => localStorage.setItem(k, o[k])); TP.prog = TP.store.get('prog', TP.prog); TP.save(); TP.toast('Backup restaurado.'); TP.go(); }
+    catch { TP.toast('Backup inválido.'); }
+  };
   $('#reset', el).onclick = () => {
     const b = $('#reset', el);
     if (b.dataset.c) { TP.store.del('prog'); TP.prog = { xp: 0, read: {}, qa: {}, drills: 0, drillsOk: 0, streak: { last: '', n: 0 }, exam: null }; TP.save(); TP.go(); }
     else { b.dataset.c = 1; b.textContent = 'Clique de novo para confirmar'; }
   };
 } };
+
+// Termos do glossário viram links que mostram a definição (primeira ocorrência por aula).
+TP.glossify = root => {
+  if (!root || !TP.glossary.length) return;
+  if (!TP._gl) TP._gl = TP.glossary.map(g => ({ k: g.t.split(' (')[0].trim(), d: g.d })).filter(g => g.k.length >= 3 && !g.k.includes('/'))
+    .map(g => ({ ...g, re: new RegExp('(^|[^\\p{L}\\d])(' + g.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}\\d])', /^[A-Z]{2,}$/.test(g.k) ? 'u' : 'iu') }));
+  const used = new Set(), walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('h1,h2,h3,h4,pre,code,a,button,th,.widget,.q,abbr,label') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const n of nodes) {
+    for (const g of TP._gl) {
+      if (used.has(g.k)) continue;
+      const m = n.nodeValue.match(g.re); if (!m) continue;
+      used.add(g.k);
+      const i = m.index + m[1].length, after = n.splitText(i); after.splitText(m[2].length);
+      const ab = document.createElement('button'); ab.type = 'button'; ab.className = 'gl'; ab.textContent = after.nodeValue; ab.dataset.d = g.d; ab.dataset.k = g.k;
+      after.replaceWith(ab); break;
+    }
+  }
+  root.addEventListener('click', e => { const b = e.target.closest('.gl'); if (b) TP.toast(b.dataset.k + ': ' + b.dataset.d.replace(/\*\*/g, ''), 5000); });
+};
 
 // ---------------- AULAS ----------------
 const toc = cur => TP.parts.map(p => `<h4>${esc(p.name)}</h4>` + p.lessons.map(l =>
@@ -160,6 +194,7 @@ TP.lessonView = (el, id) => {
       ${next ? `<a class="btn" href="#${next.id}">Próxima →</a>` : '<span></span>'}
     </div></div></div>`;
   if (l.kind === 'lesson') TP.mountWidget?.($('#wslot', el), l.sec);
+  TP.glossify($('article.md', el));
   const ck = TP.store.get('checks', {});
   $$('article ul.task input', el).forEach((c, k) => { const key = id + ':' + k; if (key in ck) c.checked = ck[key]; c.onchange = () => { ck[key] = c.checked; TP.store.set('checks', ck); }; });
   const quick = $('#quick', el);

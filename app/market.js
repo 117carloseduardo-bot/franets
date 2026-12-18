@@ -101,7 +101,8 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       <ol><li>Antes de operar, observe os níveis: máxima (PDH), mínima (PDL) e fechamento (PDC) de ontem.</li>
       <li>Defina risco, stop em pontos e alvo em R. O número de contratos é calculado pelo risco, como na aula 1.10.</li>
       <li>Compre ou venda a mercado: você paga 1 tick de spread na entrada e US$ 1,50 de comissão por contrato.</li>
-      <li>Stop e alvo ficam no "servidor": são executados automaticamente, mesmo no meio do candle.</li>
+      <li>Stop e alvo ficam no "servidor": são executados automaticamente, mesmo no meio do candle. Stops podem sofrer até 2 ticks de slippage (mais, no candle de uma notícia).</li>
+      <li>Você também pode entrar com ordem limitada ou stop pendente: escolha o tipo e o preço. O app avisa se a ordem estiver do lado errado do preço.</li>
       <li>Às 10:30 o app pergunta que tipo de dia você acha que é. No fim do dia você vê se acertou.</li>
       <li>As regras da conta são reais: tocar o piso reprova; bater o limite diário trava o dia; bater a meta aprova.</li>
       <li>Se houver notícia no calendário, estar posicionado no candle dela conta como violação de regra.</li></ol></details>`;
@@ -130,6 +131,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     const near = v => v <= hi + (hi - lo) * .6 && v >= lo - (hi - lo) * .6;
     [D.pdh, D.pdl, D.pdc].forEach(v => { if (near(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } });
     if (pos) { hi = Math.max(hi, pos.stop, pos.tgt); lo = Math.min(lo, pos.stop, pos.tgt); }
+    if (Y().pend) { hi = Math.max(hi, Y().pend.px); lo = Math.min(lo, Y().pend.px); }
     const pad = (hi - lo) * .06 + 1; hi += pad; lo -= pad;
     const X = i => Lm + cw * (i + .5), Yp = v => T + (h - T - B) * (hi - v) / (hi - lo);
     const ink = TP.css('--ink'), mute = TP.css('--mute'), line = TP.css('--line'), ok = TP.css('--ok'), acc = '#ff4a1c', bg = TP.css('--bg');
@@ -172,6 +174,8 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       [[t.i0, t.entry, t.dir > 0 ? '▲' : '▼', ink], [t.i1, t.exit, '●', t.pnl >= 0 ? ok : acc]].forEach(([i, v, s, col]) => { if (i < ts) return; c.fillStyle = col; c.textAlign = 'center'; c.font = '13px sans-serif'; c.fillText(s, XT(i), Yp(v) + (s === '▲' ? 16 : s === '▼' ? -8 : 4)); });
     });
     c.font = '12px ' + TP.css('--b');
+    const pend = Y().pend;
+    if (pend) hline(pend.px, (pend.dir > 0 ? 'Compra ' : 'Venda ') + (pend.type === 'lim' ? 'limitada ' : 'stop ') + TP.fmt(pend.px), ink, [8, 3, 2, 3], Math.max(Lm, XT(pend.i) - cw / 2));
     if (pos) {
       const xs = Math.max(Lm, XT(pos.i0) - cw / 2);
       hline(pos.entry, (pos.dir > 0 ? 'Compra ' : 'Venda ') + pos.qty + ' @ ' + TP.fmt(pos.entry), ink, [], xs);
@@ -215,9 +219,14 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
   const processCandle = i => {
     const k = D.today[i], pts = [k.o, ...k.path], a = A(), y = Y();
     for (const px of pts) {
+      const o = y.pend;
+      if (o && !y.pos && !y.locked) {
+        const hit = o.type === 'lim' ? (o.dir > 0 ? px <= o.px : px >= o.px) : (o.dir > 0 ? px >= o.px : px <= o.px);
+        if (hit) { y.pend = null; const fill = o.type === 'lim' ? o.px : (o.dir > 0 ? Math.min(Math.max(px, o.px), o.px + 2 * TICK) : Math.max(Math.min(px, o.px), o.px - 2 * TICK)); openPos(o.dir, fill, o.qty, o.setup, o.plan, o.type === 'lim' ? 'limitada executada' : 'stop executado'); }
+      }
       const p = y.pos;
       if (p) {
-        if ((p.dir > 0 && px <= p.stop) || (p.dir < 0 && px >= p.stop)) closePos(p.dir > 0 ? Math.min(px, p.stop) : Math.max(px, p.stop), p.stop === p.entry ? 'Stop no zero' : 'Stop');
+        if ((p.dir > 0 && px <= p.stop) || (p.dir < 0 && px >= p.stop)) { const cap = D.ev && i === D.ev.i ? Infinity : 2 * TICK; closePos(p.dir > 0 ? Math.max(Math.min(px, p.stop), p.stop - cap) : Math.min(Math.max(px, p.stop), p.stop + cap), p.stop === p.entry ? 'Stop no zero' : 'Stop'); }
         else if ((p.dir > 0 && px >= p.tgt) || (p.dir < 0 && px <= p.tgt)) closePos(p.tgt, 'Alvo');
       }
       const eq = a.bal + unreal(px);
@@ -230,7 +239,7 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
   const endDay = () => {
     const a = A(), y = Y(); if (y.done) return;
     if (y.pos) closePos(last().c, 'Zeragem de fim de dia');
-    y.done = true; stop();
+    y.pend = null; y.done = true; stop();
     if (a.status === 'live') {
       if (a.type === 'eod' && a.bal > a.peakClose) { a.peakClose = a.bal; a.floor = Math.max(a.floor, Math.min(a.peakClose - a.dd, a.start)); }
       if (a.type === 'intra') a.peakEq = Math.max(a.peakEq, a.bal);
@@ -257,13 +266,30 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
     if (y.done) return TP.toast('O pregão acabou. Vá para o próximo dia.');
     if (y.locked) return TP.toast('Dia travado pelo limite de perda diária.');
     if (y.pos) return TP.toast('Você já está posicionado. Zere antes de abrir outra operação.');
+    if (y.pend) return TP.toast('Já existe uma ordem pendente. Cancele-a antes de enviar outra.');
     const qty = qtyFor(); if (qty < 1) return TP.toast('Com esse risco e stop não cabe nenhum contrato. Aumente o risco ou diminua o stop.');
     if (qty > 50) return TP.toast('Limite da mesa: 50 micros.');
-    const px = last().c + dir * TICK, st = px - dir * S.set.stop, tg = px + dir * S.set.stop * S.set.rr;
-    y.pos = { dir, qty, entry: px, stop: snap(st), stop0: snap(st), tgt: snap(tg), i0: y.idx - 1, setup: $('#t-setup', el)?.value || 'Pregão simulado', plan: $('#t-plan', el)?.value || 'Sim' };
-    log(`${timeOf(y.idx - 1)} · ${dir > 0 ? 'Compra' : 'Venda'} de ${qty} MES a ${TP.fmt(px)} (1 tick de spread) · stop ${TP.fmt(st)} · alvo ${TP.fmt(tg)} · risco ${TP.money(qty * S.set.stop * PV)}`);
+    const setup = $('#t-setup', el)?.value || 'Pregão simulado', plan = $('#t-plan', el)?.value || 'Sim';
+    const otype = S.set.otype || 'mkt';
+    if (otype !== 'mkt') {
+      const lp = TP.parseNum($('#t-px', el)?.value), cur = last().c;
+      if (isNaN(lp)) return TP.toast('Digite o preço da ordem.');
+      const p2 = snap(lp), nm = (dir > 0 ? 'Compra ' : 'Venda ') + (otype === 'lim' ? 'limitada' : 'stop');
+      const okSide = otype === 'lim' ? (dir > 0 ? p2 < cur : p2 > cur) : (dir > 0 ? p2 > cur : p2 < cur);
+      if (!okSide) return TP.toast(`${nm} precisa ficar ${(otype === 'lim') === (dir > 0) ? 'ABAIXO' : 'ACIMA'} do preço atual (${TP.fmt(cur)}). Reveja a aula 1.7.`, 4200);
+      y.pend = { dir, type: otype, px: p2, qty, setup, plan, i: y.idx - 1 };
+      log(`${timeOf(y.idx - 1)} · Ordem pendente: ${nm} de ${qty} MES em ${TP.fmt(p2)}`);
+      save(); render(); return;
+    }
+    openPos(dir, last().c + dir * TICK, qty, setup, plan, '1 tick de spread');
     save(); render();
   };
+  const openPos = (dir, px, qty, setup, plan, how) => {
+    const y = Y(), st = px - dir * S.set.stop, tg = px + dir * S.set.stop * S.set.rr;
+    y.pos = { dir, qty, entry: px, stop: snap(st), stop0: snap(st), tgt: snap(tg), i0: y.idx - 1, setup, plan };
+    log(`${timeOf(y.idx - 1)} · ${dir > 0 ? 'Compra' : 'Venda'} de ${qty} MES a ${TP.fmt(px)} (${how}) · stop ${TP.fmt(st)} · alvo ${TP.fmt(tg)} · risco ${TP.money(qty * S.set.stop * PV)}`);
+  };
+  const cancelPend = () => { if (!Y().pend) return; log(`${timeOf(Y().idx - 1)} · Ordem pendente cancelada`); Y().pend = null; save(); render(); };
   const flat = () => { if (!Y().pos) return; closePos(last().c, 'Zerado manualmente'); save(); render(); };
   const be = () => { const p = Y().pos; if (!p) return; const ok = p.dir > 0 ? last().c > p.entry : last().c < p.entry; if (!ok) return TP.toast('Só dá para mover o stop para o zero com o trade no lucro.'); p.stop = p.entry; log(`${timeOf(Y().idx - 1)} · Stop movido para o zero (${TP.fmt(p.entry)})`); save(); render(); };
   const nextDay = () => { stop(); S.day = { seed: newSeed(), idx: 1, pos: null, trades: [], dayStart: A().bal, locked: false, guess: null, done: false, newsHit: false, log: [] }; D = genPair(S.day.seed); processCandle(0); save(); render(); };
@@ -337,6 +363,10 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
           <div><label for="t-stop">Stop pts</label><input id="t-stop" inputmode="decimal" value="${S.set.stop}"></div>
           <div><label for="t-rr">Alvo (R)</label><input id="t-rr" inputmode="decimal" value="${S.set.rr}"></div></div>
           <div class="formgrid" style="grid-template-columns:1fr 1fr">
+          <div><label for="t-otype">Tipo de ordem</label><select id="t-otype"><option value="mkt"${(S.set.otype || 'mkt') === 'mkt' ? ' selected' : ''}>A mercado</option><option value="lim"${S.set.otype === 'lim' ? ' selected' : ''}>Limitada</option><option value="stp"${S.set.otype === 'stp' ? ' selected' : ''}>Stop</option></select></div>
+          <div><label for="t-px">Preço da ordem</label><input id="t-px" inputmode="decimal" value="${(S.set.otype || 'mkt') === 'mkt' ? '' : TP.fmt(lp)}" ${(S.set.otype || 'mkt') === 'mkt' ? 'disabled placeholder="a mercado"' : ''}></div></div>
+          ${y.pend ? `<div class="pos"><strong>Ordem pendente:</strong> ${y.pend.dir > 0 ? 'compra' : 'venda'} ${y.pend.type === 'lim' ? 'limitada' : 'stop'} de ${y.pend.qty} em ${TP.fmt(y.pend.px)} <button class="btn ghost sm" id="cancel" style="margin-top:6px">Cancelar ordem</button></div>` : ''}
+          <div class="formgrid" style="grid-template-columns:1fr 1fr">
           <div><label for="t-setup">Setup</label><select id="t-setup">${['Pullback VWAP/EMA', 'Rompimento do OR', 'Rompimento e reteste', 'Falso rompimento', 'Sem setup (impulso)'].map(s => `<option>${s}</option>`).join('')}</select></div>
           <div><label for="t-plan">Dentro do plano?</label><select id="t-plan"><option>Sim</option><option>Não</option></select></div></div>
           <p class="small" style="margin:0">${qty} contrato(s) · risco real ${TP.money(qty * S.set.stop * PV)} · ${a.dd ? TP.fmt((eq - a.floor) / Math.max(1, qty * S.set.stop * PV), 1) + ' vidas até o piso' : ''}</p>
@@ -347,6 +377,8 @@ TP.views.pregao = { title: 'Pregão simulado', render(el) {
       <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-weight:500"><input type="checkbox" id="tojr" style="width:auto;min-height:0" ${S.set.toJournal ? 'checked' : ''}> Registrar trades no diário</label>
       <button class="btn ghost sm" id="reset">Reiniciar esta avaliação</button>`;
     const bind = (id, f) => { const b = $('#' + id, panel); if (b) b.onclick = f; };
+    bind('cancel', cancelPend);
+    const ot = $('#t-otype', panel); if (ot) ot.onchange = () => { S.set.otype = ot.value; save(); render(); };
     bind('buy', () => enter(1)); bind('sell', () => enter(-1)); bind('flat', flat); bind('be', be); bind('neweval', () => newEval());
     bind('reset', e => { const b = e.target; if (b.dataset.c) newEval(); else { b.dataset.c = 1; b.textContent = 'Clique de novo para confirmar (conta volta ao início)'; } });
     $('#preset', panel).onchange = e => newEval(e.target.value);
