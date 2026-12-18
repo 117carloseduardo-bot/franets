@@ -10,3 +10,15 @@ python3 ferramentas/simulador_avaliacao.py --wr 0.45 --rr 2 --risco 250 --meta 3
 ```
 
 Material educacional, não é recomendação de investimento.
+
+## Aplicativo interativo
+
+A pasta **[app/](app/)** tem a versão interativa do curso (abra `app/index.html` no navegador, sem instalar nada):
+
+- aulas com teste rápido no fim de cada uma e progresso salvo;
+- 89 questões com correção e explicação, mais um treino de cálculos gerados na hora;
+- pregão simulado: dias de mercado gerados candle a candle, operados numa conta de avaliação com regras reais;
+- laboratório de risco (tamanho de posição, drawdown visual, expectativa e sequências, Monte Carlo);
+- flashcards do glossário, diário de trades com estatísticas e prova final cronometrada.
+
+Depois de editar o curso em Markdown, rode `python3 app/build.py` para atualizar o app.
